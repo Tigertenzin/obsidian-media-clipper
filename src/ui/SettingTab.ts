@@ -1,4 +1,5 @@
-import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting, TFile } from "obsidian";
+import { FolderSuggest } from "./FolderSuggest";
 import type MediaClipperPlugin from "../main";
 import { templatePath, writeDefaultTemplate } from "../creator";
 import { errMsg } from "../util";
@@ -67,21 +68,42 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 		new Setting(containerEl)
 			.setName("Default folder")
 			.setDesc("Where new notes go, unless a media type sets its own folder below.")
-			.addText((t) =>
-				t.setValue(s.defaultFolder).onChange(async (v) => {
-					s.defaultFolder = v.trim();
-					await save();
-				}),
-			);
-		new Setting(containerEl)
-			.setName("Template folder")
-			.setDesc("Holds one template per media type: movie.md, tv.md, anime.md, manga.md, game.md, book.md. Missing ones are created from the built-in defaults.")
-			.addText((t) =>
+			.addText((t) => {
+				new FolderSuggest(this.app, t.inputEl);
+				t.setPlaceholder("e.g. 07 - Reading")
+					.setValue(s.defaultFolder)
+					.onChange(async (v) => {
+						s.defaultFolder = v.trim();
+						await save();
+					});
+			});
+
+		const templateSetting = new Setting(containerEl).setName("Template folder");
+		const templateDesc = templateSetting.descEl;
+		const refreshTemplateStatus = () => {
+			templateDesc.empty();
+			templateDesc.createDiv({
+				text: "One template per media type (movie.md, tv.md, anime.md, manga.md, game.md, book.md), based on your Web Clipper templates. You don't need to make them: any that are missing are written here the first time they're needed, or press the button to create them now and edit them.",
+			});
+			const missing = MEDIA_TYPES.filter((t) => !(this.app.vault.getAbstractFileByPath(templatePath(p, t)) instanceof TFile));
+			templateDesc.createDiv({
+				cls: missing.length ? "mc-template-status mc-missing" : "mc-template-status mc-ok",
+				text: missing.length
+					? missing.length === MEDIA_TYPES.length
+						? "No templates in this folder yet — the built-in defaults are used."
+						: `Not created yet (built-in default used): ${missing.join(", ")}`
+					: "✓ All 6 templates found.",
+			});
+		};
+		templateSetting
+			.addText((t) => {
+				new FolderSuggest(this.app, t.inputEl);
 				t.setValue(s.templateFolder).onChange(async (v) => {
 					s.templateFolder = v.trim();
 					await save();
-				}),
-			)
+					refreshTemplateStatus();
+				});
+			})
 			.addButton((b) =>
 				b.setButtonText("Create missing templates").onClick(async () => {
 					try {
@@ -91,8 +113,10 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 					} catch (e) {
 						new Notice(`Couldn't create templates: ${errMsg(e)}`);
 					}
+					refreshTemplateStatus();
 				}),
 			);
+		refreshTemplateStatus();
 		new Setting(containerEl).setName("Open note after creating").addToggle((t) =>
 			t.setValue(s.openAfterCreate).onChange(async (v) => {
 				s.openAfterCreate = v;
@@ -114,12 +138,13 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 					}),
 			);
 		if (s.coverMode === "download") {
-			new Setting(containerEl).setName("Cover folder").addText((t) =>
+			new Setting(containerEl).setName("Cover folder").addText((t) => {
+				new FolderSuggest(this.app, t.inputEl);
 				t.setValue(s.coverFolder).onChange(async (v) => {
 					s.coverFolder = v.trim();
 					await save();
-				}),
-			);
+				});
+			});
 		}
 
 		// ---------------- Genres
@@ -171,16 +196,16 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 			);
 			new Setting(details)
 				.setName("Folder")
-				.setDesc(`Empty = default folder. Template: ${templatePath(p, type)}`)
-				.addText((t) =>
-					t
-						.setPlaceholder(s.defaultFolder)
+				.setDesc("Leave empty to use the default folder.")
+				.addText((t) => {
+					new FolderSuggest(this.app, t.inputEl);
+					t.setPlaceholder(s.defaultFolder || "default folder")
 						.setValue(ts.folder)
 						.onChange(async (v) => {
 							ts.folder = v.trim();
 							await save();
-						}),
-				);
+						});
+				});
 			new Setting(details)
 				.setName("File name")
 				.setDesc("Template syntax, e.g. {{title}} ({{year}})")
@@ -204,16 +229,33 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 							await save();
 						}),
 				);
-			new Setting(details).addButton((b) =>
-				b
-					.setButtonText("Reset template to default")
-					.setWarning()
-					.onClick(async () => {
-						if (!confirm(`Overwrite ${templatePath(p, type)} with the built-in default?`)) return;
-						await writeDefaultTemplate(p, type, true);
-						new Notice(`Reset ${templatePath(p, type)}.`);
+			new Setting(details)
+				.setName("Template")
+				.setDesc(templatePath(p, type))
+				.addButton((b) =>
+					b.setButtonText("Open template").onClick(async () => {
+						try {
+							await writeDefaultTemplate(p, type, false);
+							const f = this.app.vault.getAbstractFileByPath(templatePath(p, type));
+							if (f instanceof TFile) {
+								(this.app as any).setting?.close?.();
+								await this.app.workspace.getLeaf("tab").openFile(f);
+							}
+						} catch (e) {
+							new Notice(`Couldn't open template: ${errMsg(e)}`);
+						}
 					}),
-			);
+				)
+				.addButton((b) =>
+					b
+						.setButtonText("Reset to default")
+						.setWarning()
+						.onClick(async () => {
+							if (!confirm(`Overwrite ${templatePath(p, type)} with the built-in default?`)) return;
+							await writeDefaultTemplate(p, type, true);
+							new Notice(`Reset ${templatePath(p, type)}.`);
+						}),
+				);
 		}
 
 		// ---------------- Sources
