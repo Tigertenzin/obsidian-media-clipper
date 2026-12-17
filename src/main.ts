@@ -30,7 +30,11 @@ export default class MediaClipperPlugin extends Plugin {
 				posterSize: s().tmdbPosterSize,
 				includeAdult: s().includeAdult,
 			})),
-			anilist: new AnilistProvider(() => ({ titleLanguage: s().anilistTitleLanguage, includeAdult: s().includeAdult })),
+			anilist: new AnilistProvider(() => ({
+				titleLanguage: s().anilistTitleLanguage,
+				includeAdult: s().includeAdult,
+				adultGenre: s().anilistAdultGenre,
+			})),
 			igdb: new IgdbProvider(
 				() => ({ clientId: s().igdbClientId, clientSecret: s().igdbClientSecret, excludeEditions: s().igdbExcludeEditions }),
 				() => s().igdbToken,

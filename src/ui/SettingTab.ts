@@ -134,18 +134,18 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 					.onChange(async (v) => {
 						s.coverMode = v as CoverMode;
 						await save();
-						this.display();
 					}),
 			);
-		if (s.coverMode === "download") {
-			new Setting(containerEl).setName("Cover folder").addText((t) => {
+		new Setting(containerEl)
+			.setName("Cover folder")
+			.setDesc('Where downloaded covers are saved — when "Covers" is set to Download, and when "Change cover" saves a cover into the vault.')
+			.addText((t) => {
 				new FolderSuggest(this.app, t.inputEl);
 				t.setValue(s.coverFolder).onChange(async (v) => {
 					s.coverFolder = v.trim();
 					await save();
 				});
 			});
-		}
 
 		// ---------------- Genres
 		new Setting(containerEl).setName("Genres").setHeading();
@@ -323,6 +323,15 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 					await save();
 				}),
 		);
+		new Setting(containerEl)
+			.setName('AniList: add an "Adult" genre')
+			.setDesc("AniList marks adult entries with a flag, not a genre. Adds \"Adult\" to their genres ({{isAdult}} is also available in templates).")
+			.addToggle((t) =>
+				t.setValue(s.anilistAdultGenre).onChange(async (v) => {
+					s.anilistAdultGenre = v;
+					await save();
+				}),
+			);
 		new Setting(containerEl).setName("AniList title language").addDropdown((d) =>
 			d
 				.addOptions({ english: "English (fallback: romaji)", romaji: "Romaji", native: "Native" })

@@ -9,6 +9,8 @@ export type TitleLanguage = "english" | "romaji" | "native";
 export interface AnilistOptions {
 	titleLanguage: TitleLanguage;
 	includeAdult: boolean;
+	/** Add an "Adult" genre to entries AniList flags as adult. */
+	adultGenre?: boolean;
 }
 
 const FORMAT_LABELS: Record<string, string> = {
@@ -164,7 +166,7 @@ export class AnilistProvider implements Provider {
 			url: m.siteUrl,
 			cover: m.coverImage?.extraLarge ?? m.coverImage?.large ?? "",
 			banner: m.bannerImage ?? "",
-			genres: m.genres ?? [],
+			genres: [...(m.genres ?? []), ...(m.isAdult && this.opts().adultGenre && !(m.genres ?? []).includes("Adult") ? ["Adult"] : [])],
 			tagsAnilist: tags.filter((t) => !t.isMediaSpoiler && !t.isGeneralSpoiler && t.rank >= 60).map((t) => t.name),
 			description: htmlToMd(m.description),
 			year: m.startDate?.year ? String(m.startDate.year) : "",

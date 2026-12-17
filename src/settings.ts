@@ -39,6 +39,8 @@ export interface MediaClipperSettings {
 	tmdbLanguage: string;
 	tmdbPosterSize: string;
 	includeAdult: boolean;
+	/** AniList keeps "adult" as a flag, not a genre: add an "Adult" genre for flagged entries. */
+	anilistAdultGenre: boolean;
 	anilistTitleLanguage: TitleLanguage;
 	igdbExcludeEditions: boolean;
 	sgdbDimensions: string;
@@ -85,6 +87,7 @@ export const DEFAULT_SETTINGS: MediaClipperSettings = {
 	tmdbLanguage: "en-US",
 	tmdbPosterSize: "w500",
 	includeAdult: false,
+	anilistAdultGenre: true,
 	anilistTitleLanguage: "english",
 	igdbExcludeEditions: true,
 	sgdbDimensions: "600x900",

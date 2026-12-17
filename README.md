@@ -155,6 +155,8 @@ Available for every type: `title` `year` `releaseDate` `description` `genres` `a
 | Game (IGDB) | `developer` `publisher` (see setting) `developers` `publishers` `platforms` `themes` `gameModes` `perspectives` `franchises` `series` `franchise` (first franchise, else series) `storyline` `gameType` `steamAppId` `sgdbId` `igdbRating` `criticRating` `coverIgdb` |
 | Book (Goodreads) | `author` `authors` `contributors` `titleComplete` `originalTitle` `pages` `format` `publisher` `isbn` `isbn13` `asin` `language` `editionDate` `series` `seriesPosition` `allSeries` `goodreadsRating` `ratingsCount` `awards` `characters` `places` |
 
+AniList has no "Adult" genre; adult entries carry a flag (`{{isAdult}}`). With *Settings → AniList: add an "Adult" genre* (on by default), flagged entries get `Adult` added to `genres`. Adult entries only appear in search with *Include adult results* on.
+
 `status` for AniList is one of `Finished`, `Releasing`, `Not Yet Released`, `Cancelled`, `Hiatus`. Book `year` / `releaseDate` are the *first* publication date; `editionDate` is the edition's.
 
 ## Development
