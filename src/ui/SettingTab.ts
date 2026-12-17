@@ -182,6 +182,45 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 				}),
 			);
 
+		// ---------------- Matching
+		new Setting(containerEl).setName("Matching notes without a link").setHeading();
+		containerEl.createEl("p", {
+			cls: "setting-item-description",
+			text: "Used by \"Bulk match by search\" and by \"Update metadata\" on a note without a usable link: the tags say what a note is, and its file name is searched (years, \"(…)\" parts and \"by Author\" are used as hints).",
+		});
+		new Setting(containerEl)
+			.setName("Tags → media type")
+			.setDesc('One "tag: type" per line. Types: movie, tv, anime, manga, game, book. The first line that matches a note wins, so list "anime" before "tvseries".')
+			.addTextArea((t) => {
+				t.inputEl.rows = 8;
+				t.inputEl.addClass("mc-genre-map");
+				t.setValue(s.tagTypeMap).onChange(async (v) => {
+					s.tagTypeMap = v;
+					await save();
+				});
+			});
+		new Setting(containerEl)
+			.setName("Skip notes tagged")
+			.setDesc("Comma-separated. Bulk match by search ignores notes with any of these tags (e.g. fanfics, games from sites the plugin doesn't cover).")
+			.addText((t) =>
+				t.setValue(s.matchSkipTags).onChange(async (v) => {
+					s.matchSkipTags = v;
+					await save();
+				}),
+			);
+		new Setting(containerEl)
+			.setName("Tick matches automatically")
+			.setDesc("In bulk match, matches less sure than this start unticked.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ high: "Exact and sure matches", medium: "Also probable matches" })
+					.setValue(s.matchAutoTick)
+					.onChange(async (v) => {
+						s.matchAutoTick = v as "high" | "medium";
+						await save();
+					}),
+			);
+
 		// ---------------- Per type
 		new Setting(containerEl).setName("Media types").setHeading();
 		for (const type of MEDIA_TYPES) {

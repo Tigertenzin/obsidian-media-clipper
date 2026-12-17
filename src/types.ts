@@ -31,6 +31,10 @@ export interface SearchResult {
 	subtitle?: string;
 	thumbnail?: string;
 	url?: string;
+	/** Other names (romaji, original title, alternative names) — used to score automatic matches. */
+	altTitles?: string[];
+	/** Author / creator, when the search returns one. */
+	creator?: string;
 }
 
 /**

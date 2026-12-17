@@ -1,28 +1,42 @@
 import { Modal, Notice, Setting, setIcon } from "obsidian";
 import type MediaClipperPlugin from "../main";
-import { applyBulk, BulkItem, collectNotes, scanNotes } from "../bulk";
-import { MEDIA_LABELS, MediaType, PROVIDER_NAMES } from "../types";
+import { applyBulk, BulkItem, collectNotes, collectUnlinked, finishItem, matchNotes, scanNotes } from "../bulk";
+import { Confidence } from "../match";
+import { MEDIA_LABELS, MediaType, PROVIDER_NAMES, SearchResult } from "../types";
+import { errMsg } from "../util";
 import { FolderSuggest } from "./FolderSuggest";
+import { SearchModal } from "./SearchModal";
 import { KIND_LABELS, showValue } from "./UpdateModal";
 
+export type BulkMode = "link" | "search";
+
+const CONFIDENCE_LABELS: Record<Confidence, string> = {
+	exact: "exact",
+	high: "sure",
+	medium: "probably",
+	low: "unsure",
+	none: "no match",
+};
+
 /**
- * Bulk update in three steps:
- *  1. choose a folder and media types
- *  2. scan: look every note up and work out what would change (nothing is written)
- *  3. review: tick notes / properties, then apply
+ * Bulk update in steps: choose → scan (nothing written) → review → apply.
+ *  - "link":   notes whose source link is TMDB / AniList / IGDB / Goodreads
+ *  - "search": notes without such a link, matched by name + tags; the new link replaces the old one
  */
 export class BulkUpdateModal extends Modal {
 	private folder: string;
 	private recursive = true;
 	private types: Set<MediaType>;
 	private includeDiffs = false;
+	private autoTick: Confidence;
 	private items: BulkItem[] = [];
 	private cancelled = false;
 
-	constructor(private plugin: MediaClipperPlugin, folder?: string) {
+	constructor(private plugin: MediaClipperPlugin, private mode: BulkMode = "link", folder?: string) {
 		super(plugin.app);
 		this.folder = folder ?? plugin.settings.defaultFolder;
 		this.types = new Set(plugin.enabledTypes());
+		this.autoTick = plugin.settings.matchAutoTick;
 	}
 
 	onOpen() {
@@ -35,24 +49,41 @@ export class BulkUpdateModal extends Modal {
 		this.contentEl.empty();
 	}
 
+	private collect() {
+		return this.mode === "link"
+			? collectNotes(this.plugin, this.folder, this.recursive, this.types).items
+			: collectUnlinked(this.plugin, this.folder, this.recursive, this.types).items;
+	}
+
 	// ---------- 1. setup
 
 	private showSetup() {
 		const { contentEl } = this;
 		contentEl.empty();
-		this.titleEl.setText("Bulk update metadata");
+		const search = this.mode === "search";
+		this.titleEl.setText(search ? "Bulk match by search" : "Bulk update metadata");
 		contentEl.createEl("p", {
 			cls: "setting-item-description",
-			text: "Finds notes with a TMDB / AniList / IGDB / Goodreads link, looks each one up, and shows what would change. Nothing is written until you review the list and press Apply.",
+			text: search
+				? "For notes without a TMDB / AniList / IGDB / Goodreads link. The media type comes from each note's tags (Settings → Matching), and the search uses its file name. Steam and RAWG links are matched to IGDB exactly. You review every match before anything is written; the new link replaces the old source."
+				: "Finds notes with a TMDB / AniList / IGDB / Goodreads link, looks each one up, and shows what would change. Nothing is written until you review the list and press Apply.",
 		});
 
-		const countEl = createDiv();
+		const countEl = createDiv("mc-bulk-count");
 		const refreshCount = () => {
-			const { items, withoutSource } = collectNotes(this.plugin, this.folder, this.recursive, this.types);
-			countEl.setText(
-				`${items.length} note${items.length === 1 ? "" : "s"} with a source link` +
-					(withoutSource ? ` · ${withoutSource} other notes without one (skipped — use "Update metadata of current note" to match those)` : ""),
-			);
+			if (search) {
+				const { items, linked } = collectUnlinked(this.plugin, this.folder, this.recursive, this.types);
+				countEl.setText(
+					`${items.length} tagged note${items.length === 1 ? "" : "s"} without a usable link` +
+						(linked ? ` · ${linked} already linked (use "Bulk update metadata" for those)` : ""),
+				);
+			} else {
+				const { items, withoutSource } = collectNotes(this.plugin, this.folder, this.recursive, this.types);
+				countEl.setText(
+					`${items.length} note${items.length === 1 ? "" : "s"} with a source link` +
+						(withoutSource ? ` · ${withoutSource} tagged notes without one (use "Bulk match by search" for those)` : ""),
+				);
+			}
 		};
 
 		new Setting(contentEl).setName("Folder").addText((t) => {
@@ -70,8 +101,7 @@ export class BulkUpdateModal extends Modal {
 				refreshCount();
 			}),
 		);
-		const typeSetting = new Setting(contentEl).setName("Media types");
-		const chips = typeSetting.controlEl.createDiv("mc-chips");
+		const chips = new Setting(contentEl).setName("Media types").controlEl.createDiv("mc-chips");
 		for (const type of this.plugin.enabledTypes()) {
 			const chip = chips.createEl("button", { cls: "mc-chip", text: MEDIA_LABELS[type] });
 			chip.toggleClass("is-active", this.types.has(type));
@@ -82,20 +112,30 @@ export class BulkUpdateModal extends Modal {
 				refreshCount();
 			});
 		}
+		if (search) {
+			new Setting(contentEl)
+				.setName("Tick matches automatically")
+				.setDesc("Matches below this stay unticked for you to check.")
+				.addDropdown((d) =>
+					d
+						.addOptions({ high: "Exact and sure matches", medium: "Also probable matches" })
+						.setValue(this.autoTick === "medium" ? "medium" : "high")
+						.onChange((v) => (this.autoTick = v as Confidence)),
+				);
+		}
 		new Setting(contentEl)
 			.setName("Also show values that differ")
-			.setDesc("Off: only fill empty or missing properties. On: also list properties where your note has a different value (left unticked).")
+			.setDesc("Off: only fill empty or missing properties (plus the source link). On: also list properties where your note has a different value (left unticked).")
 			.addToggle((t) => t.setValue(this.includeDiffs).onChange((v) => (this.includeDiffs = v)));
 
 		contentEl.appendChild(countEl);
-		countEl.addClass("mc-bulk-count");
 		refreshCount();
 
 		new Setting(contentEl)
 			.addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
 			.addButton((b) =>
 				b
-					.setButtonText("Scan")
+					.setButtonText(search ? "Find matches" : "Scan")
 					.setCta()
 					.onClick(() => void this.runScan()),
 			);
@@ -104,22 +144,22 @@ export class BulkUpdateModal extends Modal {
 	// ---------- 2. scan
 
 	private async runScan() {
-		const { items } = collectNotes(this.plugin, this.folder, this.recursive, this.types);
+		const items = this.collect();
 		if (!items.length) {
-			new Notice("No notes with a supported source link there.");
+			new Notice("No notes to check there.");
 			return;
 		}
 		this.items = items;
 		this.cancelled = false;
 		const { contentEl } = this;
 		contentEl.empty();
-		this.titleEl.setText("Scanning…");
+		this.titleEl.setText(this.mode === "search" ? "Finding matches…" : "Scanning…");
 		const status = contentEl.createDiv({ cls: "mc-bulk-status", text: `Looking up ${items.length} notes…` });
 		const bar = contentEl.createEl("progress", { cls: "mc-progress", attr: { max: String(items.length), value: "0" } });
 		const sources = [...new Set(items.map((i) => PROVIDER_NAMES[i.result.provider]))].join(", ");
 		contentEl.createDiv({
 			cls: "setting-item-description",
-			text: `Sources: ${sources}. Nothing is changed yet. Goodreads goes slowly on purpose (its bot protection).`,
+			text: `Sources: ${sources}. Nothing is changed yet. AniList and Goodreads go slowly on purpose (rate limits / bot protection).`,
 		});
 		new Setting(contentEl).addButton((b) =>
 			b.setButtonText("Stop and review what's done").onClick(() => {
@@ -129,15 +169,15 @@ export class BulkUpdateModal extends Modal {
 		);
 
 		const started = Date.now();
-		await scanNotes(this.plugin, items, {
-			includeDiffs: this.includeDiffs,
-			cancelled: () => this.cancelled,
-			onProgress: (done, total) => {
-				bar.value = done;
-				const secs = Math.round((Date.now() - started) / 1000);
-				status.setText(`Checked ${done} of ${total} notes · ${secs}s`);
-			},
-		});
+		const onProgress = (done: number, total: number, phase?: string) => {
+			bar.max = total;
+			bar.value = done;
+			const secs = Math.round((Date.now() - started) / 1000);
+			status.setText(`${phase ?? "Checked"}: ${done} of ${total} · ${secs}s`);
+		};
+		const opts = { includeDiffs: this.includeDiffs, cancelled: () => this.cancelled, onProgress };
+		if (this.mode === "search") await matchNotes(this.plugin, items, { ...opts, autoTick: this.autoTick });
+		else await scanNotes(this.plugin, items, opts);
 		if (!this.contentEl.isConnected) return;
 		this.showResults();
 	}
@@ -147,16 +187,17 @@ export class BulkUpdateModal extends Modal {
 	private showResults() {
 		const { contentEl } = this;
 		contentEl.empty();
+		const search = this.mode === "search";
 		const scanned = this.items.filter((i) => i.scanned);
 		const withChanges = scanned.filter((i) => i.changes.length);
-		const errors = scanned.filter((i) => i.error);
-		const upToDate = scanned.length - withChanges.length - errors.length;
+		const problems = scanned.filter((i) => i.error);
+		const upToDate = scanned.length - withChanges.length - problems.length;
 		this.titleEl.setText(`Review: ${withChanges.length} note${withChanges.length === 1 ? "" : "s"} to update`);
 
 		const summary = contentEl.createDiv("mc-bulk-summary");
 		summary.setText(
 			`Checked ${scanned.length}${scanned.length < this.items.length ? ` of ${this.items.length} (stopped early)` : ""} · ` +
-				`${withChanges.length} with updates · ${upToDate} already up to date · ${errors.length} problems`,
+				`${withChanges.length} with updates · ${upToDate} already up to date · ${problems.length} ${search ? "without a match" : "problems"}`,
 		);
 
 		// Per-property overview with bulk toggles.
@@ -166,12 +207,14 @@ export class BulkUpdateModal extends Modal {
 			const keysEl = contentEl.createDiv("mc-bulk-keys");
 			keysEl.createSpan({ cls: "mc-bulk-keys-label", text: "Properties:" });
 			for (const [key, n] of [...byKey.entries()].sort((a, b) => b[1] - a[1])) {
-				const chip = keysEl.createEl("button", { cls: "mc-chip is-active", text: `${key} (${n})` });
+				const on = withChanges.some((it) => it.changes.some((c) => c.key === key && c.checked));
+				const chip = keysEl.createEl("button", { cls: "mc-chip", text: `${key} (${n})` });
+				chip.toggleClass("is-active", on);
 				chip.setAttr("title", "Tick / untick this property in every note");
 				chip.addEventListener("click", () => {
-					const on = !chip.hasClass("is-active");
-					chip.toggleClass("is-active", on);
-					for (const it of withChanges) for (const c of it.changes) if (c.key === key) c.checked = on;
+					const next = !chip.hasClass("is-active");
+					chip.toggleClass("is-active", next);
+					for (const it of withChanges) for (const c of it.changes) if (c.key === key) c.checked = next;
 					renderList();
 				});
 			}
@@ -180,15 +223,50 @@ export class BulkUpdateModal extends Modal {
 		const tools = contentEl.createDiv("mc-bulk-tools");
 		const selectAll = tools.createEl("button", { cls: "mc-link-button", text: "Select all notes" });
 		const selectNone = tools.createEl("button", { cls: "mc-link-button", text: "Select none" });
+		if (search) {
+			const selectSure = tools.createEl("button", { cls: "mc-link-button", text: "Select only exact & sure" });
+			selectSure.addEventListener("click", () => {
+				withChanges.forEach((i) => (i.checked = i.match?.confidence === "exact" || i.match?.confidence === "high"));
+				renderList();
+			});
+		}
 		const listEl = contentEl.createDiv("mc-bulk-list");
+		const problemsEl = contentEl.createDiv();
 		const footer = new Setting(contentEl);
-		let applyBtn: HTMLButtonElement;
+		let applyBtn: HTMLButtonElement | undefined;
 
-		const countChecked = () => withChanges.filter((i) => i.checked && i.changes.some((c) => c.checked)).length;
 		const refreshApply = () => {
-			const n = countChecked();
+			if (!applyBtn) return;
+			const n = withChanges.filter((i) => i.checked && i.changes.some((c) => c.checked)).length;
 			applyBtn.setText(`Apply to ${n} note${n === 1 ? "" : "s"}`);
 			applyBtn.disabled = n === 0;
+		};
+
+		/** Re-match one note by hand. */
+		const pickMatch = (it: BulkItem) => {
+			const type = it.match?.type ?? it.result.mediaType;
+			new SearchModal(
+				this.plugin,
+				type,
+				async (r: SearchResult) => {
+					const notice = new Notice("Fetching…", 0);
+					try {
+						const data = await this.plugin.providers[r.provider].details(r);
+						it.result = r;
+						if (it.match) {
+							it.match.confidence = "exact";
+							it.match.why = "picked by you";
+						}
+						await finishItem(this.plugin, it, data, { includeDiffs: this.includeDiffs, replaceSource: true });
+						it.checked = it.changes.length > 0;
+					} catch (e) {
+						new Notice(`Couldn't load it: ${errMsg(e)}`);
+					}
+					notice.hide();
+					this.showResults();
+				},
+				{ initialQuery: it.match?.hints.query ?? it.file.basename, title: `Find "${it.file.basename}"` },
+			).open();
 		};
 
 		const renderList = () => {
@@ -209,41 +287,58 @@ export class BulkUpdateModal extends Modal {
 					cls: "mc-bulk-meta",
 					text: `${MEDIA_LABELS[it.result.mediaType]} · ${ticked}/${it.changes.length} · ${it.changes.map((c) => c.key).join(", ")}`,
 				});
+				if (search && it.match && it.data) {
+					const m = sum.createDiv("mc-bulk-match");
+					m.createSpan({ cls: `mc-conf mc-conf-${it.match.confidence}`, text: CONFIDENCE_LABELS[it.match.confidence] });
+					m.createSpan({ text: `→ ${it.data.title}${it.data.year ? ` (${it.data.year})` : ""} · ${PROVIDER_NAMES[it.data.provider]}` });
+					m.createSpan({ cls: "mc-bulk-why", text: it.match.why });
+					const change = m.createEl("button", { cls: "mc-link-button", text: "Change…" });
+					change.addEventListener("click", (e) => {
+						e.preventDefault();
+						e.stopPropagation();
+						pickMatch(it);
+					});
+				}
 				// Build the property rows only when opened (keeps big lists fast).
-				det.addEventListener(
-					"toggle",
-					() => {
-						if (!det.open || det.dataset.built) return;
-						det.dataset.built = "1";
-						const body = det.createDiv("mc-changes");
-						for (const c of it.changes) {
-							const row = body.createEl("label", { cls: `mc-change mc-change-${c.kind}` });
-							const cb = row.createEl("input", { type: "checkbox" });
-							cb.checked = c.checked;
-							cb.addEventListener("change", () => {
-								c.checked = cb.checked;
-								refreshApply();
-							});
-							const b = row.createDiv("mc-change-body");
-							const head = b.createDiv("mc-change-head");
-							head.createSpan({ cls: "mc-change-key", text: c.key });
-							head.createSpan({ cls: "mc-change-kind", text: KIND_LABELS[c.kind] });
-							if (c.kind === "change" || c.kind === "merge") b.createDiv({ cls: "mc-change-old", text: showValue(c.oldValue) });
-							b.createDiv({ cls: "mc-change-new", text: showValue(c.newValue) });
-						}
-					},
-				);
+				det.addEventListener("toggle", () => {
+					if (!det.open || det.dataset.built) return;
+					det.dataset.built = "1";
+					const body = det.createDiv("mc-changes");
+					for (const c of it.changes) {
+						const row = body.createEl("label", { cls: `mc-change mc-change-${c.kind}` });
+						const cb = row.createEl("input", { type: "checkbox" });
+						cb.checked = c.checked;
+						cb.addEventListener("change", () => {
+							c.checked = cb.checked;
+							refreshApply();
+						});
+						const b = row.createDiv("mc-change-body");
+						const head = b.createDiv("mc-change-head");
+						head.createSpan({ cls: "mc-change-key", text: c.key });
+						head.createSpan({ cls: "mc-change-kind", text: KIND_LABELS[c.kind] });
+						if (c.kind === "change" || c.kind === "merge") b.createDiv({ cls: "mc-change-old", text: showValue(c.oldValue) });
+						b.createDiv({ cls: "mc-change-new", text: showValue(c.newValue) });
+					}
+				});
 			}
 			if (!withChanges.length) listEl.createDiv({ cls: "mc-bulk-empty", text: "Nothing to update 🎉" });
-			if (applyBtn) refreshApply();
+			refreshApply();
 		};
 
-		if (errors.length) {
-			const det = contentEl.createEl("details", { cls: "mc-bulk-errors" });
+		if (problems.length) {
+			const det = problemsEl.createEl("details", { cls: "mc-bulk-errors" });
+			det.open = search;
 			const s = det.createEl("summary");
 			setIcon(s.createSpan(), "alert-triangle");
-			s.createSpan({ text: ` ${errors.length} note${errors.length === 1 ? "" : "s"} couldn't be checked` });
-			for (const it of errors) det.createDiv({ cls: "mc-bulk-error", text: `${it.file.basename} — ${it.error}` });
+			s.createSpan({ text: ` ${problems.length} note${problems.length === 1 ? "" : "s"} ${search ? "without a match" : "couldn't be checked"}` });
+			for (const it of problems) {
+				const row = det.createDiv("mc-bulk-error");
+				row.createSpan({ text: `${it.file.basename} — ${it.error}` });
+				if (search) {
+					const b = row.createEl("button", { cls: "mc-link-button", text: "Search…" });
+					b.addEventListener("click", () => pickMatch(it));
+				}
+			}
 		}
 
 		selectAll.addEventListener("click", () => {
@@ -277,7 +372,10 @@ export class BulkUpdateModal extends Modal {
 			bar.value = done;
 			status.setText(`Updated ${done} of ${total}`);
 		});
-		new Notice(`Media Clipper: updated ${res.props} properties in ${res.notes} notes.${res.failed.length ? ` ${res.failed.length} failed (see console).` : ""}`, 8000);
+		new Notice(
+			`Media Clipper: updated ${res.props} properties in ${res.notes} notes.${res.failed.length ? ` ${res.failed.length} failed (see console).` : ""}`,
+			8000,
+		);
 		if (res.failed.length) console.warn("[media-clipper] bulk update failures", res.failed);
 		this.close();
 	}

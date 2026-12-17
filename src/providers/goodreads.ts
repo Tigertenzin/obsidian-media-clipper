@@ -38,6 +38,8 @@ export class GoodreadsProvider implements Provider {
 				.join(" · "),
 			thumbnail: b.imageUrl,
 			url: BASE + b.bookUrl,
+			creator: b.author?.name,
+			altTitles: [b.title].filter(Boolean),
 		}));
 	}
 

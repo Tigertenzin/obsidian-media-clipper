@@ -6,6 +6,7 @@ import { renderProps } from "../src/template/note";
 import { processGenres } from "../src/genres";
 import { diffProps } from "../src/diff";
 import { mergeSettings } from "../src/settings";
+import { matchTests } from "./match";
 
 let passed = 0;
 function t(name: string, fn: () => void) {
@@ -145,5 +146,7 @@ t("settings upgrade adds IGDB renames once, keeps user lines", () => {
 	assert.equal(s.genreMap, "Science Fiction: Sci-Fi\nPlatform: Platform Game\nRole-playing (RPG): RPG\nTurn-based strategy (TBS): Turn Based");
 	assert.equal(mergeSettings(s).genreMap, s.genreMap);
 });
+
+matchTests(t);
 
 console.log(`✓ ${passed} unit tests passed`);

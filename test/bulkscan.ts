@@ -9,7 +9,7 @@ import { IgdbProvider, IgdbToken } from "../src/providers/igdb";
 import { TmdbProvider } from "../src/providers/tmdb";
 import { SteamGridDb } from "../src/providers/steamgriddb";
 import { mergeSettings } from "../src/settings";
-import { collectNotes, scanNotes } from "../src/bulk";
+import { collectNotes, collectUnlinked, matchNotes, scanNotes } from "../src/bulk";
 import { MEDIA_TYPES, MediaType } from "../src/types";
 
 const [vault, folder, typesArg] = process.argv.slice(2);
@@ -64,20 +64,36 @@ const plugin: any = {
 	sgdb: new SteamGridDb(() => ({ apiKey: keys.STEAMGRIDDB_API_KEY, dimensions: "600x900", nsfw: false })),
 };
 const types = new Set<MediaType>((typesArg ? typesArg.split(",") : MEDIA_TYPES) as MediaType[]);
-const { items, withoutSource } = collectNotes(plugin, folder, true, types);
-console.log(`${items.length} notes with source links (${withoutSource} without). Scanning…`);
+const search = process.env.MC_MODE === "search";
+const items = search ? collectUnlinked(plugin, folder, true, types).items : collectNotes(plugin, folder, true, types).items;
+console.log(`${items.length} notes (${search ? "unlinked, matching by search" : "with source links"}). Scanning…`);
 const t0 = Date.now();
-let last = 0;
-await scanNotes(plugin, items, {
+let last = "";
+const opts = {
 	includeDiffs: false,
 	cancelled: () => false,
-	onProgress: (d, t) => { if (d - last >= 200 || d === t) { last = d; console.log(`  ${d}/${t} · ${Math.round((Date.now() - t0) / 1000)}s`); } },
-});
+	onProgress: (d: number, t: number, phase?: string) => {
+		const key = `${phase}${Math.floor(d / 50)}`;
+		if (key !== last || d === t) { last = key; if (d % 50 === 0 || d === t) console.log(`  ${phase ?? "checked"} ${d}/${t} · ${Math.round((Date.now() - t0) / 1000)}s`); }
+	},
+};
+if (search) await matchNotes(plugin, items, { ...opts, autoTick: "high" });
+else await scanNotes(plugin, items, opts);
 const withChanges = items.filter((i) => i.changes.length);
 const errs = items.filter((i) => i.error);
-const byKey: Record<string, number> = {};
-for (const i of withChanges) for (const c of i.changes) byKey[`${i.result.mediaType}.${c.key}`] = (byKey[`${i.result.mediaType}.${c.key}`] ?? 0) + 1;
-console.log(`\nDone in ${Math.round((Date.now() - t0) / 1000)}s: ${withChanges.length} notes with updates, ${errs.length} errors`);
-console.log(byKey);
-for (const i of withChanges.slice(0, 4)) console.log(` - ${i.file.basename}: ` + i.changes.map((c) => `${c.key}=${JSON.stringify(c.newValue)}`).join("; ").slice(0, 200));
-for (const e of errs.slice(0, 10)) console.log(` ! ${e.file.basename}: ${e.error}`);
+console.log(`\nDone in ${Math.round((Date.now() - t0) / 1000)}s: ${withChanges.length} notes with updates, ${errs.length} without match/errors`);
+if (search) {
+	const byConf: Record<string, string[]> = {};
+	for (const i of withChanges) (byConf[i.match!.confidence] ??= []).push(`${i.file.basename}  →  ${i.data!.title} (${i.data!.year}) [${i.data!.provider}] ${i.match!.why}`);
+	for (const [c, list] of Object.entries(byConf)) {
+		console.log(`\n== ${c}: ${list.length}`);
+		for (const l of list.slice(0, c === "exact" ? 5 : 40)) console.log("  " + l);
+	}
+	console.log("\nChanges per key:", Object.entries(withChanges.flatMap((i) => i.changes.map((c) => c.key)).reduce((a: any, k) => ((a[k] = (a[k] ?? 0) + 1), a), {})));
+} else {
+	const byKey: Record<string, number> = {};
+	for (const i of withChanges) for (const c of i.changes) byKey[`${i.result.mediaType}.${c.key}`] = (byKey[`${i.result.mediaType}.${c.key}`] ?? 0) + 1;
+	console.log(byKey);
+}
+console.log("\nNo match / errors:");
+for (const e of errs) console.log(` ! ${e.file.basename}: ${e.error}`);

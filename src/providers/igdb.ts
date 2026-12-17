@@ -87,10 +87,13 @@ export class IgdbProvider implements Provider {
 		if (!types.includes("game")) return [];
 		const q = query.replace(/["\\]/g, " ").trim();
 		const where = this.opts().excludeEditions ? "where version_parent = null;" : "";
-		const rows = await this.query(
-			"games",
-			`search "${q}"; fields name,slug,url,first_release_date,cover.image_id,platforms.abbreviation,platforms.name,game_type.type; ${where} limit 30;`,
-		);
+		const fields = "fields name,slug,url,first_release_date,cover.image_id,platforms.abbreviation,platforms.name,game_type.type,alternative_names.name;";
+		let rows = await this.query("games", `search "${q}"; ${fields} ${where} limit 30;`);
+		// IGDB's search can miss names it should find (e.g. "Pokemon" for "Pokémon"); fall back to a name-contains lookup.
+		if (!rows.length && q.length >= 3) {
+			const extra = where ? `& ${where.replace(/^where\s+/, "").replace(/;\s*$/, "")}` : "";
+			rows = await this.query("games", `${fields} where (name ~ *"${q}"* | alternative_names.name ~ *"${q}"*) ${extra}; sort total_rating_count desc; limit 30;`);
+		}
 		return rows.map((g) => {
 			const platforms = (g.platforms ?? []).map((p: any) => p.abbreviation ?? p.name).filter(Boolean);
 			const type = g.game_type?.type && g.game_type.type !== "Main Game" ? g.game_type.type : "";
@@ -103,6 +106,7 @@ export class IgdbProvider implements Provider {
 				subtitle: [type, platforms.slice(0, 6).join(", ")].filter(Boolean).join(" · "),
 				thumbnail: g.cover?.image_id ? `${IMG}/t_cover_small/${g.cover.image_id}.jpg` : undefined,
 				url: g.url,
+				altTitles: (g.alternative_names ?? []).map((a: any) => a.name).filter(Boolean),
 			};
 		});
 	}
@@ -128,6 +132,21 @@ export class IgdbProvider implements Provider {
 		};
 		for (let i = 0; i < ids.length; i += 200) await run(`id = (${ids.slice(i, i + 200).join(",")})`);
 		for (let i = 0; i < slugs.length; i += 200) await run(`slug = (${slugs.slice(i, i + 200).map((s) => `"${s}"`).join(",")})`);
+		return out;
+	}
+
+	/** Steam app id → IGDB game id, for notes that link to a Steam store page. */
+	async gameIdsBySteamAppIds(appIds: string[]): Promise<Map<string, string>> {
+		const out = new Map<string, string>();
+		const ids = [...new Set(appIds.map((a) => a.replace(/\D/g, "")).filter(Boolean))];
+		for (let i = 0; i < ids.length; i += 200) {
+			const list = ids.slice(i, i + 200).map((a) => `"${a}"`).join(",");
+			const rows = await this.query(
+				"external_games",
+				`fields game,uid,external_game_source,category; where uid = (${list}) & (external_game_source = ${STEAM_SOURCE} | category = ${STEAM_SOURCE}); limit 500;`,
+			);
+			for (const r of rows) if (r.game && !out.has(r.uid)) out.set(String(r.uid), String(r.game));
+		}
 		return out;
 	}
 

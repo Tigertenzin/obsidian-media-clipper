@@ -1,5 +1,6 @@
 import { Plugin, TFile, TFolder } from "obsidian";
 import { BulkUpdateModal } from "./ui/BulkUpdateModal";
+import { inferType, parseTagMap } from "./match";
 import { updateActiveNote } from "./update";
 import { createNoteFor } from "./creator";
 import { AnilistProvider } from "./providers/anilist";
@@ -57,8 +58,13 @@ export default class MediaClipperPlugin extends Plugin {
 		});
 		this.addCommand({
 			id: "bulk-update-metadata",
-			name: "Bulk update metadata…",
-			callback: () => new BulkUpdateModal(this).open(),
+			name: "Bulk update metadata (notes with a source link)…",
+			callback: () => new BulkUpdateModal(this, "link").open(),
+		});
+		this.addCommand({
+			id: "bulk-match-by-search",
+			name: "Bulk match by search (notes without a source link)…",
+			callback: () => new BulkUpdateModal(this, "search").open(),
 		});
 		this.registerEvent(
 			this.app.workspace.on("file-menu", (menu, file) => {
@@ -67,13 +73,19 @@ export default class MediaClipperPlugin extends Plugin {
 						i
 							.setTitle("Bulk update media metadata")
 							.setIcon("refresh-cw")
-							.onClick(() => new BulkUpdateModal(this, file.path).open()),
+							.onClick(() => new BulkUpdateModal(this, "link", file.path).open()),
+					);
+					menu.addItem((i) =>
+						i
+							.setTitle("Bulk match media notes by search")
+							.setIcon("search")
+							.onClick(() => new BulkUpdateModal(this, "search", file.path).open()),
 					);
 					return;
 				}
 				if (!(file instanceof TFile) || file.extension !== "md") return;
 				const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
-				if (!fm?.[this.settings.sourceProperty]) return;
+				if (!fm?.[this.settings.sourceProperty] && !inferType(fm ?? {}, parseTagMap(this.settings.tagTypeMap))) return;
 				menu.addItem((i) =>
 					i
 						.setTitle("Update media metadata")

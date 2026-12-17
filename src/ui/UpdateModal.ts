@@ -2,6 +2,7 @@ import { Modal, Setting, TFile } from "obsidian";
 import type MediaClipperPlugin from "../main";
 import { PropChange } from "../diff";
 import { MEDIA_LABELS, MediaData, PROVIDER_NAMES } from "../types";
+import type { Unchanged } from "../update";
 
 export const KIND_LABELS: Record<PropChange["kind"], string> = {
 	add: "new",
@@ -10,20 +11,36 @@ export const KIND_LABELS: Record<PropChange["kind"], string> = {
 	change: "different",
 };
 
-/** Shows proposed frontmatter changes with checkboxes. */
+/**
+ * Single-note update: what was matched, the proposed changes (with checkboxes),
+ * and every property that already matches — shown even when there's nothing to change.
+ * Resolves with the ticked changes, "search" to pick a different match, or null.
+ */
 export class UpdateModal extends Modal {
-	private resolve!: (c: PropChange[] | null) => void;
+	private resolve!: (c: PropChange[] | "search" | null) => void;
 	private done = false;
 
-	constructor(plugin: MediaClipperPlugin, private file: TFile, private data: MediaData, private changes: PropChange[]) {
+	constructor(
+		plugin: MediaClipperPlugin,
+		private file: TFile,
+		private data: MediaData,
+		private changes: PropChange[],
+		private unchanged: Unchanged[],
+	) {
 		super(plugin.app);
 	}
 
-	choose(): Promise<PropChange[] | null> {
+	choose(): Promise<PropChange[] | "search" | null> {
 		return new Promise((res) => {
 			this.resolve = res;
 			this.open();
 		});
+	}
+
+	private finish(v: PropChange[] | "search" | null) {
+		this.done = true;
+		this.resolve(v);
+		this.close();
 	}
 
 	onOpen() {
@@ -31,41 +48,57 @@ export class UpdateModal extends Modal {
 		this.titleEl.setText(`Update "${this.file.basename}"`);
 		const { contentEl } = this;
 		const d = this.data;
-		contentEl.createDiv({
-			cls: "mc-meta",
-			text: `Matched ${MEDIA_LABELS[d.mediaType]} on ${PROVIDER_NAMES[d.provider]}: ${d.title}${d.year ? ` (${d.year})` : ""}`,
-		});
-		contentEl.createEl("p", {
-			cls: "setting-item-description",
-			text: "Empty and missing properties are ticked. Properties where your note already has a different value are not — tick them to overwrite.",
-		});
 
-		const table = contentEl.createDiv("mc-changes");
-		for (const c of this.changes) {
-			const row = table.createEl("label", { cls: `mc-change mc-change-${c.kind}` });
-			const box = row.createEl("input", { type: "checkbox" });
-			box.checked = c.checked;
-			box.addEventListener("change", () => (c.checked = box.checked));
-			const body = row.createDiv("mc-change-body");
-			const head = body.createDiv("mc-change-head");
-			head.createSpan({ cls: "mc-change-key", text: c.key });
-			head.createSpan({ cls: "mc-change-kind", text: KIND_LABELS[c.kind] });
-			if (c.kind === "change" || c.kind === "merge") body.createDiv({ cls: "mc-change-old", text: showValue(c.oldValue) });
-			body.createDiv({ cls: "mc-change-new", text: showValue(c.newValue) });
+		const head = contentEl.createDiv("mc-update-match");
+		if (d.cover) head.createEl("img", { cls: "mc-update-cover", attr: { src: d.cover, referrerpolicy: "no-referrer" } });
+		const info = head.createDiv();
+		info.createDiv({ cls: "mc-title", text: `${d.title}${d.year ? ` (${d.year})` : ""}` });
+		info.createDiv({ cls: "mc-meta", text: `${MEDIA_LABELS[d.mediaType]} · ${PROVIDER_NAMES[d.provider]}` });
+		info.createEl("a", { cls: "mc-update-link", text: d.url, href: d.url });
+
+		if (this.changes.length) {
+			contentEl.createEl("h4", { text: `Changes (${this.changes.length})` });
+			contentEl.createEl("p", {
+				cls: "setting-item-description",
+				text: "New and empty properties are ticked. Where your note already has a different value it isn't — tick it to overwrite.",
+			});
+			const table = contentEl.createDiv("mc-changes");
+			for (const c of this.changes) {
+				const row = table.createEl("label", { cls: `mc-change mc-change-${c.kind}` });
+				const box = row.createEl("input", { type: "checkbox" });
+				box.checked = c.checked;
+				box.addEventListener("change", () => (c.checked = box.checked));
+				const body = row.createDiv("mc-change-body");
+				const h = body.createDiv("mc-change-head");
+				h.createSpan({ cls: "mc-change-key", text: c.key });
+				h.createSpan({ cls: "mc-change-kind", text: KIND_LABELS[c.kind] });
+				if (c.kind === "change" || c.kind === "merge") body.createDiv({ cls: "mc-change-old", text: showValue(c.oldValue) });
+				body.createDiv({ cls: "mc-change-new", text: showValue(c.newValue) });
+			}
+		} else {
+			contentEl.createDiv({ cls: "mc-update-same", text: "✓ Everything already matches the source." });
+		}
+
+		if (this.unchanged.length) {
+			const det = contentEl.createEl("details", { cls: "mc-unchanged" });
+			det.open = !this.changes.length;
+			det.createEl("summary", { text: `Already the same (${this.unchanged.length})` });
+			const list = det.createDiv("mc-unchanged-list");
+			for (const u of this.unchanged) {
+				list.createSpan({ cls: "mc-change-key", text: u.key });
+				list.createSpan({ cls: "mc-unchanged-value", text: showValue(u.value) });
+			}
 		}
 
 		new Setting(contentEl)
-			.addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
-			.addButton((b) =>
-				b
-					.setButtonText("Update")
+			.addButton((b) => b.setButtonText("Wrong match? Search…").onClick(() => this.finish("search")))
+			.addButton((b) => b.setButtonText(this.changes.length ? "Cancel" : "Close").onClick(() => this.close()))
+			.addButton((b) => {
+				b.setButtonText("Update")
 					.setCta()
-					.onClick(() => {
-						this.done = true;
-						this.resolve(this.changes.filter((c) => c.checked));
-						this.close();
-					}),
-			);
+					.onClick(() => this.finish(this.changes.filter((c) => c.checked)));
+				if (!this.changes.length) b.setDisabled(true);
+			});
 	}
 
 	onClose() {

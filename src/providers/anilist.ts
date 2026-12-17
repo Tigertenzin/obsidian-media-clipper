@@ -39,6 +39,7 @@ query ($search: String, $type: MediaType, $isAdult: Boolean) {
     media(search: $search, type: $type, isAdult: $isAdult, sort: SEARCH_MATCH) {
       id type format status(version: 2) episodes chapters siteUrl
       title { romaji english native }
+      synonyms
       startDate { year }
       coverImage { medium large }
     }
@@ -122,6 +123,7 @@ export class AnilistProvider implements Provider {
 				subtitle: [bits.filter(Boolean).join(" · "), alt].filter(Boolean).join(" — "),
 				thumbnail: m.coverImage?.medium ?? m.coverImage?.large,
 				url: m.siteUrl,
+				altTitles: [m.title.english, m.title.romaji, m.title.native, ...(m.synonyms ?? [])].filter(Boolean),
 			};
 		});
 	}

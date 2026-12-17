@@ -50,6 +50,12 @@ export interface MediaClipperSettings {
 	genreMap: string;
 	/** Frontmatter property holding the source URL, used by "Update metadata". */
 	sourceProperty: string;
+	/** "tag: type" per line, for matching notes without a link. First match wins. */
+	tagTypeMap: string;
+	/** Matches at least this sure are ticked automatically in bulk match. */
+	matchAutoTick: "high" | "medium";
+	/** Notes with any of these tags are never matched by search. */
+	matchSkipTags: string;
 
 	lastFilter: MediaType | "all";
 }
@@ -89,6 +95,9 @@ export const DEFAULT_SETTINGS: MediaClipperSettings = {
 	splitTmdbGenres: true,
 	genreMap: ["Science Fiction: Sci-Fi", ...IGDB_GENRE_RENAMES].join("\n"),
 	sourceProperty: "source",
+	tagTypeMap: ["anime: anime", "manga: manga", "myGaming: game", "game: game", "novel: book", "book: book", "movie: movie", "tvseries: tv", "tv: tv"].join("\n"),
+	matchAutoTick: "high",
+	matchSkipTags: "fanfic, hgame",
 
 	lastFilter: "all",
 };

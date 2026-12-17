@@ -66,6 +66,7 @@ export class TmdbProvider implements Provider {
 				subtitle: original && original !== title ? original : undefined,
 				thumbnail: r.poster_path ? `${IMG}w154${r.poster_path}` : undefined,
 				url: `https://www.themoviedb.org/${r.media_type}/${r.id}`,
+				altTitles: original && original !== title ? [original] : [],
 			};
 		});
 	}

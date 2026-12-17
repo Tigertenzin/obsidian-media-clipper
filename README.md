@@ -25,23 +25,49 @@ Goodreads has no public API, so the plugin reads the data each book page already
 - Games: the plugin matches a SteamGridDB entry (by Steam app ID when IGDB has one, otherwise by name) and lets you pick a cover. You can also search SteamGridDB for a different match.
 - Genre picker (optional, per media type): tick the genres you want before the note is written. It's on for books by default, with nothing ticked.
 
-### Updating existing notes
+### Updating one note
 
 Command **Media Clipper: Update metadata of current note**, or right-click a note → *Update media metadata*:
 
-- The item is looked up from the note's `source` property (any TMDB / AniList / IGDB / Goodreads link). A note without one opens a search box pre-filled with its name, and the found link is added to the note.
-- The note's type template is rendered and compared with the frontmatter. Only template properties that use a `{{variable}}` count; fixed defaults like `mediaStatus: [waiting]` are never touched.
-- A list of differences opens. **Missing and empty properties are ticked**; properties where your note has a different value, and list items to add (e.g. extra genres), are not ticked, so nothing you've edited gets overwritten unless you choose to.
-- `cover` is only filled when empty, and `source` is never changed. The note body isn't touched.
+- **With a TMDB / AniList / IGDB / Goodreads `source` link:** that entry is looked up.
+- **With a Steam store or RAWG link:** it's matched to IGDB exactly (by Steam app id, or by RAWG's game slug, which is usually the same as IGDB's).
+- **Otherwise:** a search box opens. The media type comes from the note's tags (see *Matching* below) and the name from its file name. Whatever you pick replaces the old `source` link.
 
-### Bulk update
+The window always opens, even when nothing differs. It shows:
+- what was matched, with cover and link;
+- the changes: new and empty properties are ticked; values different from your note, and extra list items, are not;
+- every property that's already the same;
+- a **Wrong match? Search…** button.
 
-Command **Media Clipper: Bulk update metadata…**, or right-click a folder → *Bulk update media metadata*:
+Fixed template values like `mediaStatus: [waiting]` are never compared, `cover` is only filled when empty, and the note body isn't touched.
+
+### Bulk update (notes with a source link)
+
+Command **Bulk update metadata (notes with a source link)…**, or right-click a folder → *Bulk update media metadata*:
 
 1. Pick a folder (with or without subfolders), the media types, and whether to also list values that differ from your notes (off = only fill empty or missing properties).
-2. **Scan** looks up every note with a source link and works out what would change. Nothing is written yet. AniList and IGDB are fetched in batches, so ~1,200 notes take about a minute. Goodreads goes slowly on purpose.
-3. **Review:** every note with updates is listed with a checkbox. Expand a note to tick or untick single properties, or click a property chip at the top to tick or untick it in every note. Notes that couldn't be checked are listed separately.
+2. **Scan** looks up every note with a TMDB / AniList / IGDB / Goodreads link and works out what would change. Nothing is written yet. AniList and IGDB are fetched in batches, so ~1,200 notes take about a minute. Goodreads goes slowly on purpose.
+3. **Review:** every note with updates is listed with a checkbox. Expand a note to tick or untick single properties, or click a property chip at the top to tick or untick it in every note.
 4. **Apply** writes only what's ticked.
+
+### Bulk match by search (notes without a source link)
+
+Command **Bulk match by search (notes without a source link)…**, or right-click a folder → *Bulk match media notes by search*. This is for notes with no link, or a link to a site the plugin doesn't read (RAWG, Steam, StoryGraph…):
+
+1. Notes are picked by their **tags** (*Settings → Matching*, e.g. `myGaming: game`, `novel: book`), skipping notes with any *skip* tag (default `fanfic, hgame`).
+2. Steam and RAWG links are matched to IGDB exactly. Everything else is searched by file name:
+   - `(2021)` is used as a year hint, and any other `(…)` part is dropped;
+   - for books, `Title by Author` is split and the author is checked too;
+   - if a search finds nothing, it's tried again without accents and with only the part before ` - ` / `:`.
+3. Each match gets a label: **exact** (Steam/RAWG), **sure** (same title, and the year/author agree), **probably** (several equally good results, or a near-identical title), **unsure** (year or author disagree). Exact and sure matches are ticked automatically; you can include *probably* too.
+4. **Review:** each note shows what it matched. **Change…** picks a different match; notes without a match can be searched by hand.
+5. **Apply:** the new link replaces the old `source`, and empty properties are filled.
+
+### Matching settings
+
+- **Tags → media type:** one `tag: type` per line. The first line that matches wins, so put `anime` before `tvseries`.
+- **Skip notes tagged:** comma-separated.
+- **Tick matches automatically:** exact and sure, or also probable.
 
 ### Games: developer and publisher
 

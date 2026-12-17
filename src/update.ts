@@ -4,6 +4,8 @@ import { buildScope, loadTemplate, prepareData } from "./creator";
 import { diffProps, PropChange } from "./diff";
 import { renderProps, splitFrontmatter } from "./template/note";
 import { MediaData, MediaType, SearchResult } from "./types";
+import { inferType, knownLink, nameHints, parseTagMap } from "./match";
+import type { IgdbProvider } from "./providers/igdb";
 import { UpdateModal } from "./ui/UpdateModal";
 import { SearchModal } from "./ui/SearchModal";
 import { errMsg } from "./util";
@@ -17,7 +19,7 @@ export function resultFromUrl(plugin: MediaClipperPlugin, url: string): SearchRe
 	return null;
 }
 
-/** Command: refresh the current note's metadata from its source URL (or by searching if it has none). */
+/** Command: refresh the current note's metadata from its source link, or match it by searching. */
 export async function updateActiveNote(plugin: MediaClipperPlugin): Promise<void> {
 	const file = plugin.app.workspace.getActiveFile();
 	if (!file || file.extension !== "md") {
@@ -26,18 +28,38 @@ export async function updateActiveNote(plugin: MediaClipperPlugin): Promise<void
 	}
 	const fm = plugin.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
 	const source = fm[plugin.settings.sourceProperty];
-	const result = typeof source === "string" ? resultFromUrl(plugin, source.trim()) : null;
+	const url = typeof source === "string" ? source.trim() : "";
+	const result = url ? resultFromUrl(plugin, url) : null;
 	if (result) {
-		await updateFromResult(plugin, file, result);
+		await updateFromResult(plugin, file, result, { replaceSource: false });
 		return;
 	}
-	new Notice(
-		source
-			? `Media Clipper: "${plugin.settings.sourceProperty}" isn't a TMDB, AniList, IGDB or Goodreads link — search for it instead.`
-			: `Media Clipper: no "${plugin.settings.sourceProperty}" link in this note — search for it instead.`,
-	);
-	new SearchModal(plugin, plugin.settings.lastFilter, (r) => void updateFromResult(plugin, file, r), {
-		initialQuery: file.basename.replace(/\s*\(\d{4}\)\s*$/, "").replace(/\s+by\s+.+$/, ""),
+	// Steam store / RAWG links can be matched to IGDB exactly.
+	const link = url ? knownLink(url) : null;
+	if (link && !plugin.providers.igdb.notReady()) {
+		try {
+			const igdb = plugin.providers.igdb as IgdbProvider;
+			const id = link.kind === "steam" ? (await igdb.gameIdsBySteamAppIds([link.appId])).get(link.appId) : `slug:${link.slug}`;
+			if (id) {
+				const ok = await updateFromResult(plugin, file, { provider: "igdb", mediaType: "game", id, title: file.basename }, { replaceSource: true, quiet: true });
+				if (ok) return;
+			}
+		} catch (e) {
+			console.warn("[media-clipper] Steam/RAWG lookup failed", e);
+		}
+	}
+	searchForNote(plugin, file);
+}
+
+/** Opens the search box for a note (type from its tags, name from its file name); the pick updates the note. */
+export function searchForNote(plugin: MediaClipperPlugin, file: TFile): void {
+	const fm = plugin.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
+	const type = inferType(fm, parseTagMap(plugin.settings.tagTypeMap));
+	// (skip-tags only apply to bulk matching; a single note can always be searched)
+	const hints = nameHints(file.basename, type ?? "movie", fm);
+	const filter = type && plugin.settings.types[type].enabled ? type : plugin.settings.lastFilter;
+	new SearchModal(plugin, filter, (r) => void updateFromResult(plugin, file, r, { replaceSource: true }), {
+		initialQuery: hints.query,
 		title: `Find "${file.basename}"`,
 	}).open();
 }
@@ -64,14 +86,44 @@ export async function templateFrontmatter(plugin: MediaClipperPlugin, type: Medi
 }
 
 /** Differences between an item's fresh metadata and a note's frontmatter. `data` must already be prepared. */
-export function changesFor(plugin: MediaClipperPlugin, fm: Record<string, unknown>, data: MediaData, templateFm: string): PropChange[] {
+export function changesFor(
+	plugin: MediaClipperPlugin,
+	fm: Record<string, unknown>,
+	data: MediaData,
+	templateFm: string,
+	opts: { replaceSource?: boolean } = {},
+): PropChange[] {
+	return compareNote(plugin, fm, data, templateFm, opts).changes;
+}
+
+export interface Unchanged {
+	key: string;
+	value: unknown;
+}
+
+/** Changes plus the metadata properties that already match. */
+export function compareNote(
+	plugin: MediaClipperPlugin,
+	fm: Record<string, unknown>,
+	data: MediaData,
+	templateFm: string,
+	opts: { replaceSource?: boolean } = {},
+): { changes: PropChange[]; unchanged: Unchanged[] } {
 	data.coverUrl = data.cover;
 	const rendered = renderProps(templateFm, buildScope(data));
 	const sourceKey = plugin.settings.sourceProperty;
 	const changes = diffProps(rendered, fm, { skip: [sourceKey], onlyIfEmpty: ["cover"] });
-	// A note found by searching gets its source link too.
-	if (!fm[sourceKey]) changes.unshift({ key: sourceKey, kind: "add", oldValue: undefined, newValue: data.url, checked: true });
-	return changes;
+	const src = typeof fm[sourceKey] === "string" ? (fm[sourceKey] as string).trim() : fm[sourceKey];
+	// A note matched by searching gets the new link; an old link to another site is replaced.
+	if (!src) changes.unshift({ key: sourceKey, kind: "add", oldValue: undefined, newValue: data.url, checked: true });
+	else if (opts.replaceSource && src !== data.url) changes.unshift({ key: sourceKey, kind: "change", oldValue: src, newValue: data.url, checked: true });
+
+	const changed = new Set(changes.map((c) => c.key));
+	const unchanged = rendered
+		.filter((p) => p.isMetadata && p.key && p.key !== sourceKey && !changed.has(p.key) && !(p.value == null || p.value === "" || (Array.isArray(p.value) && !p.value.length)))
+		.map((p) => ({ key: p.key, value: fm[p.key] ?? p.value }));
+	if (src && !changed.has(sourceKey)) unchanged.unshift({ key: sourceKey, value: src });
+	return { changes, unchanged };
 }
 
 /** Fetches the item, renders the type's template, and offers the differences. */
@@ -79,36 +131,42 @@ export async function computeChanges(
 	plugin: MediaClipperPlugin,
 	file: TFile,
 	result: SearchResult,
-): Promise<{ data: MediaData; changes: PropChange[] }> {
+	opts: { replaceSource?: boolean } = {},
+): Promise<{ data: MediaData; changes: PropChange[]; unchanged: Unchanged[] }> {
 	const raw = await plugin.providers[result.provider].details(result);
 	const fm = plugin.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
 	const data = prepareData(plugin, raw);
 	await addGameCover(plugin, data, fm);
-	const changes = changesFor(plugin, fm, data, await templateFrontmatter(plugin, data.mediaType));
-	return { data, changes };
+	return { data, ...compareNote(plugin, fm, data, await templateFrontmatter(plugin, data.mediaType), opts) };
 }
 
-export async function updateFromResult(plugin: MediaClipperPlugin, file: TFile, result: SearchResult): Promise<void> {
-	const notice = new Notice(`Fetching ${result.title === "TMDB link" || result.title.endsWith(" link") ? "metadata" : result.title}…`, 0);
-	let data: MediaData;
-	let changes: PropChange[];
+/** Returns false if the item couldn't be loaded. Always shows the comparison, even when nothing differs. */
+export async function updateFromResult(
+	plugin: MediaClipperPlugin,
+	file: TFile,
+	result: SearchResult,
+	opts: { replaceSource: boolean; quiet?: boolean },
+): Promise<boolean> {
+	const notice = new Notice("Fetching metadata…", 0);
+	let res: Awaited<ReturnType<typeof computeChanges>>;
 	try {
-		({ data, changes } = await computeChanges(plugin, file, result));
+		res = await computeChanges(plugin, file, result, { replaceSource: opts.replaceSource });
 	} catch (e) {
 		notice.hide();
 		console.error("[media-clipper]", e);
-		new Notice(`Media Clipper: couldn't load metadata. ${errMsg(e)}`);
-		return;
+		if (!opts.quiet) new Notice(`Media Clipper: couldn't load metadata. ${errMsg(e)}`);
+		return false;
 	}
 	notice.hide();
-	if (!changes.length) {
-		new Notice(`"${file.basename}" is already up to date.`);
-		return;
+	const choice = await new UpdateModal(plugin, file, res.data, res.changes, res.unchanged).choose();
+	if (choice === "search") {
+		searchForNote(plugin, file);
+		return true;
 	}
-	const picked = await new UpdateModal(plugin, file, data, changes).choose();
-	if (!picked?.length) return;
-	await applyChanges(plugin, file, picked);
-	new Notice(`Updated ${picked.length} propert${picked.length === 1 ? "y" : "ies"} in "${file.basename}".`);
+	if (!choice?.length) return true;
+	await applyChanges(plugin, file, choice);
+	new Notice(`Updated ${choice.length} propert${choice.length === 1 ? "y" : "ies"} in "${file.basename}".`);
+	return true;
 }
 
 export async function applyChanges(plugin: MediaClipperPlugin, file: TFile, changes: PropChange[]): Promise<void> {
