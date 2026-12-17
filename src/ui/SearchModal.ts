@@ -30,14 +30,19 @@ export class SearchModal extends Modal {
 	private searchId = 0;
 	private lastQuery = "";
 
-	constructor(private plugin: MediaClipperPlugin, private filter: Filter, private onPick: (r: SearchResult) => void) {
+	constructor(
+		private plugin: MediaClipperPlugin,
+		private filter: Filter,
+		private onPick: (r: SearchResult) => void,
+		private opts: { initialQuery?: string; title?: string } = {},
+	) {
 		super(plugin.app);
 		if (filter !== "all" && !plugin.settings.types[filter].enabled) this.filter = "all";
 	}
 
 	onOpen() {
 		this.modalEl.addClass("media-clipper-search");
-		this.titleEl.setText("New media note");
+		this.titleEl.setText(this.opts.title ?? "New media note");
 		const { contentEl } = this;
 
 		this.input = contentEl.createEl("input", {
@@ -54,6 +59,11 @@ export class SearchModal extends Modal {
 		this.input.addEventListener("keydown", (e) => this.onKey(e));
 		window.setTimeout(() => this.input.focus(), 0);
 		this.setStatus("Type to search.");
+		if (this.opts.initialQuery) {
+			this.input.value = this.opts.initialQuery;
+			this.input.select();
+			void this.runSearch();
+		}
 	}
 
 	onClose() {

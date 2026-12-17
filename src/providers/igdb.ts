@@ -136,6 +136,8 @@ export class IgdbProvider implements Provider {
 			platforms: names(g.platforms),
 			franchises: names(g.franchises),
 			series: names(g.collections),
+			/** Franchise if IGDB has one, otherwise the series (collection). */
+			franchise: names(g.franchises)[0] ?? names(g.collections)[0] ?? "",
 			developers: companyNames("developer"),
 			publishers: companyNames("publisher"),
 			description: g.summary ?? "",

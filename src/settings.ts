@@ -38,6 +38,11 @@ export interface MediaClipperSettings {
 	sgdbDimensions: string;
 	sgdbNsfw: boolean;
 
+	splitTmdbGenres: boolean;
+	genreMap: string;
+	/** Frontmatter property holding the source URL, used by "Update metadata". */
+	sourceProperty: string;
+
 	lastFilter: MediaType | "all";
 }
 
@@ -70,6 +75,10 @@ export const DEFAULT_SETTINGS: MediaClipperSettings = {
 	igdbExcludeEditions: true,
 	sgdbDimensions: "600x900",
 	sgdbNsfw: false,
+
+	splitTmdbGenres: true,
+	genreMap: "Science Fiction: Sci-Fi",
+	sourceProperty: "source",
 
 	lastFilter: "all",
 };

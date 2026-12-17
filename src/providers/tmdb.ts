@@ -110,6 +110,8 @@ export class TmdbProvider implements Provider {
 				directors: crewBy("Director"),
 				writers: crewBy("Screenplay", "Writer", "Story", "Novel"),
 				collection: d.belongs_to_collection?.name ?? "",
+				/** Collection name without TMDB's trailing " Collection", e.g. "Dune". */
+				seriesName: (d.belongs_to_collection?.name ?? "").replace(/\s+Collection$/i, ""),
 				endDate: "",
 			};
 		}

@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { render, renderValue } from "../src/template/engine";
 import { renderNote } from "../src/template/note";
 import { DEFAULT_TEMPLATES } from "../src/template/defaults";
+import { renderProps } from "../src/template/note";
+import { processGenres } from "../src/genres";
+import { diffProps } from "../src/diff";
 
 let passed = 0;
 function t(name: string, fn: () => void) {
@@ -97,6 +100,43 @@ t("default templates render", () => {
 		const out = renderNote(tpl, { ...scope, mediaType: type, cover: "https://x/y.jpg", url: "https://x" }).text;
 		assert.ok(out.startsWith("---\n"), type);
 	}
+});
+
+t("tmdb genre split + rename + dedupe", () =>
+	assert.deepEqual(
+		processGenres(["Sci-Fi & Fantasy", "Action & Adventure", "Science Fiction", "Audiobook"], "tmdb", {
+			splitTmdb: true,
+			map: "Science Fiction: Sci-Fi\nAudiobook:",
+		}),
+		["Sci-Fi", "Fantasy", "Action", "Adventure"],
+	));
+t("no split for other providers", () => assert.deepEqual(processGenres(["Card & Board Game"], "igdb", { splitTmdb: true, map: "" }), ["Card & Board Game"]));
+
+t("diff: fill/add ticked, change/merge not, fixed values ignored", () => {
+	const props = renderProps(
+		`tags: [review, manga]
+mediaStatus: [waiting]
+genre: {{genres}}
+ChapterLength: {{chapters}}
+PublicationStatus: {{status}}
+seriesEndDate: {{end}}
+cover: {{cover}}
+source: {{url}}`,
+		{ genres: ["Drama", "Romance"], chapters: 110, status: "Finished", end: "2023-06-12", cover: "https://new", url: "https://anilist.co/manga/1" },
+	);
+	const changes = diffProps(
+		props,
+		{ tags: ["review"], mediaStatus: ["completed"], genre: ["drama"], ChapterLength: null, PublicationStatus: "Releasing", cover: "https://old", source: "x" },
+		{ skip: ["source"], onlyIfEmpty: ["cover"] },
+	);
+	const byKey = Object.fromEntries(changes.map((c) => [c.key, c]));
+	assert.deepEqual(Object.keys(byKey).sort(), ["ChapterLength", "PublicationStatus", "genre", "seriesEndDate"]);
+	assert.equal(byKey.ChapterLength.kind, "fill");
+	assert.equal(byKey.ChapterLength.checked, true);
+	assert.equal(byKey.seriesEndDate.kind, "add");
+	assert.equal(byKey.PublicationStatus.kind, "change");
+	assert.equal(byKey.PublicationStatus.checked, false);
+	assert.deepEqual(byKey.genre.newValue, ["drama", "Romance"]);
 });
 
 console.log(`✓ ${passed} unit tests passed`);

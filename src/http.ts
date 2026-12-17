@@ -24,7 +24,7 @@ export interface HttpResponse {
  * Obsidian's requestUrl runs outside the browser sandbox, so APIs without CORS
  * headers (IGDB, Twitch, Goodreads) work on both desktop and mobile.
  */
-export async function http(opts: HttpOptions): Promise<HttpResponse> {
+export async function http(opts: HttpOptions, attempt = 0): Promise<HttpResponse> {
 	const res = await requestUrl({
 		url: opts.url,
 		method: opts.method ?? "GET",
@@ -33,6 +33,14 @@ export async function http(opts: HttpOptions): Promise<HttpResponse> {
 		contentType: opts.contentType,
 		throw: false,
 	});
+	// Rate limited (AniList allows ~30 requests/min): wait as told, then retry.
+	if (res.status === 429 && attempt < 3) {
+		const h = res.headers ?? {};
+		const retryAfter = Number(h["retry-after"] ?? h["Retry-After"] ?? 0);
+		const waitMs = Math.min(Math.max(retryAfter, 2) * 1000, 70000);
+		await new Promise((r) => setTimeout(r, waitMs));
+		return http(opts, attempt + 1);
+	}
 	if (res.status >= 400) throw new HttpError(res.status, opts.url, safeText(res));
 	let parsed: any = undefined;
 	let parsedDone = false;

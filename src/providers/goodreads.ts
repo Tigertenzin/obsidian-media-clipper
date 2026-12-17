@@ -42,9 +42,16 @@ export class GoodreadsProvider implements Provider {
 	}
 
 	async details(r: SearchResult): Promise<MediaData> {
-		const url = `${BASE}/book/show/${r.id}`;
-		const html = (await http({ url, headers: { Accept: "text/html" } })).text;
-		return parseBookPage(html, r.id, url);
+		// Goodreads' bot protection sometimes answers one path with an empty 202 "challenge"
+		// while the other still works, so try both, pausing briefly between attempts.
+		const paths = [`${BASE}/en/book/show/${r.id}`, `${BASE}/book/show/${r.id}`];
+		for (let i = 0; i < paths.length * 2; i++) {
+			const url = paths[i % paths.length];
+			const res = await http({ url, headers: { Accept: "text/html" } });
+			if (res.status === 200 && res.text.includes("<script")) return parseBookPage(res.text, r.id, `${BASE}/book/show/${r.id}`);
+			await new Promise((ok) => setTimeout(ok, 1500 * (i + 1)));
+		}
+		throw new Error("Goodreads is blocking automated requests right now. Try again in a few minutes.");
 	}
 }
 

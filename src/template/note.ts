@@ -137,21 +137,38 @@ function emit(key: string, value: unknown, forceList: boolean): string {
 	return s === "" ? `${k}:` : `${k}: ${s}`;
 }
 
-export function renderFrontmatter(fm: string, scope: Scope): string {
-	const lines: string[] = [];
-	for (const p of parseProps(fm)) {
-		if (p.raw !== undefined) {
-			lines.push(render(p.raw, scope));
-			continue;
-		}
+export interface RenderedProp {
+	key: string;
+	value: unknown;
+	isList: boolean;
+	/** True when the template value uses a {{variable}}, i.e. it's metadata, not a fixed default. */
+	isMetadata: boolean;
+	/** Unparsed lines, emitted as-is. */
+	raw?: string;
+}
+
+/** Renders each frontmatter property, keeping its type. Lists are flattened and de-duplicated. */
+export function renderProps(fm: string, scope: Scope): RenderedProp[] {
+	return parseProps(fm).map((p) => {
+		if (p.raw !== undefined) return { key: p.key, value: render(p.raw, scope), isList: false, isMetadata: false, raw: render(p.raw, scope) };
 		if (p.isList) {
 			const values = p.items.map((it) => renderValue(unquoteYaml(it), scope));
-			lines.push(emit(p.key, values, true));
-		} else {
-			lines.push(emit(p.key, renderValue(unquoteYaml(p.inline), scope), false));
+			return { key: p.key, value: listValue(values), isList: true, isMetadata: p.items.some((it) => it.includes("{{")) };
 		}
-	}
-	return lines.join("\n");
+		const v = renderValue(unquoteYaml(p.inline), scope);
+		return { key: p.key, value: Array.isArray(v) ? listValue(v) : v, isList: Array.isArray(v), isMetadata: p.inline.includes("{{") };
+	});
+}
+
+function listValue(v: unknown): (string | number)[] {
+	const items = flatten(v).map((x) => (typeof x === "number" ? x : stringify(x).trim())).filter((x) => x !== "");
+	return [...new Set(items)];
+}
+
+export function renderFrontmatter(fm: string, scope: Scope): string {
+	return renderProps(fm, scope)
+		.map((p) => (p.raw !== undefined ? p.raw : emit(p.key, p.value, p.isList)))
+		.join("\n");
 }
 
 export function renderNote(template: string, scope: Scope): RenderedNote {

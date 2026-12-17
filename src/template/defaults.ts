@@ -16,6 +16,7 @@ mediaStatus: [completed]
 genre: {{genres}}
 publish_date: {{year}}
 source: {{url}}
+seriesName: {{seriesName}}
 ---
 # {{title}}
 
@@ -39,6 +40,7 @@ mediaStatus: [completed]
 genre: {{genres}}
 publish_date: {{year}}
 source: {{url}}
+episodeProgress:
 ---
 # {{title}}
 
@@ -55,9 +57,9 @@ source: {{url}}
 	anime: `---
 reviewDate:
 startedDate:
-tags: [review, anime]
+tags: [review, anime, {% if format == "Movie" %}movie{% else %}tvseries{% endif %}]
 rating:
-ChapterProgress:
+episodeProgress:
 cover: {{cover}}
 mediaStatus: [waiting]
 genre: {{genres}}
@@ -117,8 +119,10 @@ cover: {{cover}}
 genre: {{genres}}
 developer: {{developers|join:", "}}
 publisher: {{publishers|join:", "}}
+releaseDate: {{releaseDate}}
 source: {{url}}
 publish_date: {{year}}
+seriesName: {{franchise}}
 ---
 # {{title}}
 

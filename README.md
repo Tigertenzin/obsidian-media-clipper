@@ -25,6 +25,20 @@ Goodreads has no public API, so the plugin reads the data each book page already
 - Games: the plugin matches a SteamGridDB entry (by Steam app ID when IGDB has one, otherwise by name) and lets you pick a cover. You can also search SteamGridDB for a different match.
 - Genre picker (optional, per media type): tick the genres you want before the note is written. It's on for books by default, with nothing ticked.
 
+### Updating existing notes
+
+Command **Media Clipper: Update metadata of current note**, or right-click a note → *Update media metadata*:
+
+- The item is looked up from the note's `source` property (any TMDB / AniList / IGDB / Goodreads link). A note without one opens a search box pre-filled with its name, and the found link is added to the note.
+- The note's type template is rendered and compared with the frontmatter. Only template properties that use a `{{variable}}` count; fixed defaults like `mediaStatus: [waiting]` are never touched.
+- A list of differences opens. **Missing and empty properties are ticked**; properties where your note has a different value, and list items to add (e.g. extra genres), are not ticked, so nothing you've edited gets overwritten unless you choose to.
+- `cover` is only filled when empty, and `source` is never changed. The note body isn't touched.
+
+### Genres
+
+- **Split TMDB combined genres** (on by default): `Sci-Fi & Fantasy` → `Sci-Fi`, `Fantasy`.
+- **Rename genres:** one `From: To` per line, for every source, e.g. `Science Fiction: Sci-Fi`, `Role-playing (RPG): RPG`. An empty `To` drops the genre.
+
 ## Getting keys
 
 - **TMDB:** themoviedb.org → Settings → API → request a key. Either the *API Key* or the *API Read Access Token* works.
@@ -61,10 +75,10 @@ Available for every type: `title` `year` `releaseDate` `description` `genres` `a
 
 | Type | Extra variables |
 |---|---|
-| Movie (TMDB) | `originalTitle` `tagline` `runtime` `directors` `writers` `cast` `studios` `countries` `language` `collection` `status` `tmdbRating` `imdbId` `backdrop` |
+| Movie (TMDB) | `originalTitle` `tagline` `runtime` `directors` `writers` `cast` `studios` `countries` `language` `collection` `seriesName` (collection without " Collection") `status` `tmdbRating` `imdbId` `backdrop` |
 | TV (TMDB) | as movie, plus `seasons` `episodes` `creators` `networks` `endDate` `lastAirDate` |
 | Anime / manga (AniList) | `titleEnglish` `titleRomaji` `titleNative` `synonyms` `startDate` `endDate` `status` `format` `source` `country` `season` `seasonYear` `episodes` `episodeDuration` `chapters` `volumes` `studios` `authors` `artists` `staff` `tagsAnilist` `averageScore` `idMal` `isAdult` `banner` |
-| Game (IGDB) | `developers` `publishers` `platforms` `themes` `gameModes` `perspectives` `franchises` `series` `storyline` `gameType` `steamAppId` `sgdbId` `igdbRating` `criticRating` `coverIgdb` |
+| Game (IGDB) | `developers` `publishers` `platforms` `themes` `gameModes` `perspectives` `franchises` `series` `franchise` (first franchise, else series) `storyline` `gameType` `steamAppId` `sgdbId` `igdbRating` `criticRating` `coverIgdb` |
 | Book (Goodreads) | `author` `authors` `contributors` `titleComplete` `originalTitle` `pages` `format` `publisher` `isbn` `isbn13` `asin` `language` `editionDate` `series` `seriesPosition` `allSeries` `goodreadsRating` `ratingsCount` `awards` `characters` `places` |
 
 `status` for AniList is one of `Finished`, `Releasing`, `Not Yet Released`, `Cancelled`, `Hiatus`. Book `year` / `releaseDate` are the *first* publication date; `editionDate` is the edition's.
@@ -77,6 +91,8 @@ npm run dev        # watch build → main.js
 npm test           # template engine unit tests
 MC_KEYS_FILE=/path/to/file npm run test:live [-- <type> <query>]
 ```
+
+`node test/run.mjs compare "<vault folder>" [anilistSample] [outDir]` re-fetches existing notes in a folder (read-only) and writes a per-property report of what matches and what would change. `MC_MATCH=<regex>` limits it to matching source URLs.
 
 `test:live` calls the real APIs and writes rendered notes to `test/out/`. It reads `KEY=value` lines (`TMDB_API_KEY`, `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `STEAMGRIDDB_API_KEY`) from `MC_KEYS_FILE`, or from environment variables.
 

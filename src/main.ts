@@ -1,4 +1,5 @@
-import { Plugin } from "obsidian";
+import { Plugin, TFile } from "obsidian";
+import { updateActiveNote } from "./update";
 import { createNoteFor } from "./creator";
 import { AnilistProvider } from "./providers/anilist";
 import { GoodreadsProvider } from "./providers/goodreads";
@@ -43,6 +44,32 @@ export default class MediaClipperPlugin extends Plugin {
 		for (const t of MEDIA_TYPES) {
 			this.addCommand({ id: `new-${t}-note`, name: `New ${MEDIA_LABELS[t].toLowerCase()} note`, callback: () => this.openSearch(t) });
 		}
+		this.addCommand({
+			id: "update-note-metadata",
+			name: "Update metadata of current note",
+			checkCallback: (checking) => {
+				const f = this.app.workspace.getActiveFile();
+				if (!f || f.extension !== "md") return false;
+				if (!checking) void updateActiveNote(this);
+				return true;
+			},
+		});
+		this.registerEvent(
+			this.app.workspace.on("file-menu", (menu, file) => {
+				if (!(file instanceof TFile) || file.extension !== "md") return;
+				const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+				if (!fm?.[this.settings.sourceProperty]) return;
+				menu.addItem((i) =>
+					i
+						.setTitle("Update media metadata")
+						.setIcon("refresh-cw")
+						.onClick(async () => {
+							await this.app.workspace.getLeaf(false).openFile(file);
+							await updateActiveNote(this);
+						}),
+				);
+			}),
+		);
 		this.addSettingTab(new MediaClipperSettingTab(this.app, this));
 	}
 

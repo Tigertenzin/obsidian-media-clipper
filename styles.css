@@ -221,3 +221,60 @@
 .mc-secret {
 	font-family: var(--font-monospace);
 }
+
+/* ---------- update modal ---------- */
+.media-clipper-update {
+	width: min(680px, 95vw);
+}
+.mc-changes {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-1);
+	max-height: 55vh;
+	overflow-y: auto;
+}
+.mc-change {
+	display: flex;
+	gap: var(--size-4-2);
+	align-items: flex-start;
+	padding: var(--size-4-1) var(--size-4-2);
+	border-radius: var(--radius-m);
+	background: var(--background-secondary);
+	cursor: pointer;
+}
+.mc-change input {
+	margin-top: 3px;
+}
+.mc-change-body {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.mc-change-head {
+	display: flex;
+	gap: var(--size-4-2);
+	align-items: baseline;
+}
+.mc-change-key {
+	font-family: var(--font-monospace);
+	font-weight: var(--font-semibold);
+}
+.mc-change-kind {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+.mc-change-old {
+	font-size: var(--font-ui-small);
+	color: var(--text-faint);
+	text-decoration: line-through;
+	overflow-wrap: anywhere;
+}
+.mc-change-new {
+	font-size: var(--font-ui-small);
+	overflow-wrap: anywhere;
+}
+.mc-genre-map {
+	width: 100%;
+	font-family: var(--font-monospace);
+}

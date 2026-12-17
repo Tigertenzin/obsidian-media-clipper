@@ -6,6 +6,7 @@ import { render } from "./template/engine";
 import { renderNote } from "./template/note";
 import { MEDIA_LABELS, MediaData, MediaType, SearchResult } from "./types";
 import { errMsg, safeFileName } from "./util";
+import { processGenres } from "./genres";
 import { ReviewModal } from "./ui/ReviewModal";
 
 export function templatePath(plugin: MediaClipperPlugin, type: MediaType): string {
@@ -44,6 +45,15 @@ export async function writeDefaultTemplate(plugin: MediaClipperPlugin, type: Med
 	return true;
 }
 
+/** Genre clean-up (TMDB split, rename map) and the genre picker's starting point. */
+export function prepareData(plugin: MediaClipperPlugin, data: MediaData): MediaData {
+	const s = plugin.settings;
+	data.genres = processGenres(data.genres, data.provider, { splitTmdb: s.splitTmdbGenres, map: s.genreMap });
+	data.allGenres = [...data.genres];
+	if (s.types[data.mediaType].genrePicker === "none") data.genres = [];
+	return data;
+}
+
 export function buildScope(data: MediaData): Record<string, unknown> {
 	return {
 		...data,
@@ -69,10 +79,9 @@ export async function createNoteFor(plugin: MediaClipperPlugin, result: SearchRe
 	}
 	notice.hide();
 
+	prepareData(plugin, data);
 	const type = data.mediaType;
 	const typeSettings = plugin.settings.types[type];
-	data.allGenres = [...data.genres];
-	if (typeSettings.genrePicker === "none") data.genres = [];
 
 	const wantCoverPicker = type === "game" && plugin.sgdb.ready();
 	if (wantCoverPicker || typeSettings.genrePicker !== "off") {

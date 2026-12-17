@@ -122,6 +122,41 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 			);
 		}
 
+		// ---------------- Genres
+		new Setting(containerEl).setName("Genres").setHeading();
+		new Setting(containerEl)
+			.setName("Split TMDB combined genres")
+			.setDesc('TV genres like "Sci-Fi & Fantasy" become "Sci-Fi" and "Fantasy".')
+			.addToggle((t) =>
+				t.setValue(s.splitTmdbGenres).onChange(async (v) => {
+					s.splitTmdbGenres = v;
+					await save();
+				}),
+			);
+		new Setting(containerEl)
+			.setName("Rename genres")
+			.setDesc('One per line, "From: To" — applies to every source. Leave "To" empty to drop a genre, e.g. "Audiobook:".')
+			.addTextArea((t) => {
+				t.inputEl.rows = 5;
+				t.inputEl.addClass("mc-genre-map");
+				t.setValue(s.genreMap).onChange(async (v) => {
+					s.genreMap = v;
+					await save();
+				});
+			});
+
+		// ---------------- Updating
+		new Setting(containerEl).setName("Updating notes").setHeading();
+		new Setting(containerEl)
+			.setName("Source property")
+			.setDesc('"Update metadata of current note" looks up the link in this property. Notes without one can be matched by searching.')
+			.addText((t) =>
+				t.setValue(s.sourceProperty).onChange(async (v) => {
+					s.sourceProperty = v.trim() || "source";
+					await save();
+				}),
+			);
+
 		// ---------------- Per type
 		new Setting(containerEl).setName("Media types").setHeading();
 		for (const type of MEDIA_TYPES) {
