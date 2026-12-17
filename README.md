@@ -31,6 +31,19 @@ Goodreads has no public API, so the plugin reads the data each book page already
 - Games: the plugin matches a SteamGridDB entry (by Steam app ID when IGDB has one, otherwise by name) and lets you pick a cover. You can also search SteamGridDB for a different match.
 - Genre picker (optional, per media type): tick the genres you want before the note is written. It's on for books by default, with nothing ticked.
 
+### Changing a cover
+
+Command **Change cover of current note**, or right-click a note → *Change media cover*. It needs the note's `source` link.
+
+| Type | Covers offered |
+|---|---|
+| Games | SteamGridDB grids, with a search to switch to a different SteamGridDB game, plus IGDB's cover |
+| Books | The current Goodreads cover, other Goodreads editions (best effort, since that page is often blocked), and Open Library edition covers with publisher, year and format (English editions first) |
+| Movies / TV | TMDB's posters, best rated first |
+| Anime / manga | AniList's single cover |
+
+You can also paste any image link. With *Covers → Download* on, the chosen image is saved to the cover folder.
+
 ### Updating one note
 
 Command **Media Clipper: Update metadata of current note**, or right-click a note → *Update media metadata*:

@@ -2,6 +2,7 @@ import { Plugin, TFile, TFolder } from "obsidian";
 import { BulkUpdateModal } from "./ui/BulkUpdateModal";
 import { inferType, parseTagMap } from "./match";
 import { updateActiveNote } from "./update";
+import { changeCover } from "./changeCover";
 import { createNoteFor } from "./creator";
 import { AnilistProvider } from "./providers/anilist";
 import { GoodreadsProvider } from "./providers/goodreads";
@@ -59,6 +60,16 @@ export default class MediaClipperPlugin extends Plugin {
 			},
 		});
 		this.addCommand({
+			id: "change-cover",
+			name: "Change cover of current note",
+			checkCallback: (checking) => {
+				const f = this.app.workspace.getActiveFile();
+				if (!f || f.extension !== "md") return false;
+				if (!checking) void changeCover(this, f);
+				return true;
+			},
+		});
+		this.addCommand({
 			id: "bulk-update-metadata",
 			name: "Bulk update metadata (notes with a source link)…",
 			callback: () => new BulkUpdateModal(this, "link").open(),
@@ -97,6 +108,14 @@ export default class MediaClipperPlugin extends Plugin {
 							await updateActiveNote(this);
 						}),
 				);
+				if (fm?.[this.settings.sourceProperty]) {
+					menu.addItem((i) =>
+						i
+							.setTitle("Change media cover")
+							.setIcon("image")
+							.onClick(() => void changeCover(this, file)),
+					);
+				}
 			}),
 		);
 		this.addSettingTab(new MediaClipperSettingTab(this.app, this));

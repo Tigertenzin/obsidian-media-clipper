@@ -165,7 +165,7 @@ export async function writeNote(plugin: MediaClipperPlugin, data: MediaData): Pr
 	return plugin.app.vault.create(path, note.text);
 }
 
-async function downloadCover(plugin: MediaClipperPlugin, url: string, name: string): Promise<string> {
+export async function downloadCover(plugin: MediaClipperPlugin, url: string, name: string): Promise<string> {
 	const { data, contentType } = await httpBinary(url);
 	const ext =
 		/png/.test(contentType) ? "png" : /webp/.test(contentType) ? "webp" : /gif/.test(contentType) ? "gif" : (url.match(/\.(png|jpe?g|webp|gif)(?:\?|$)/i)?.[1] ?? "jpg").toLowerCase();
