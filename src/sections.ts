@@ -18,6 +18,8 @@ export interface Section {
 export interface SectionFill {
 	heading: string;
 	content: string;
+	/** Set when the note's section has different text: replace it (offered unticked). */
+	replace?: { old: string };
 	/** Set when the note doesn't have this heading yet: add it as a new section. */
 	insert?: {
 		level: number;
@@ -71,6 +73,22 @@ export function isEmptySection(content: string): boolean {
 	);
 }
 
+/** For comparing section text: ignore links, Markdown symbols, case and spacing. */
+export function normText(s: string): string {
+	return s
+		.replace(/https?:\/\/\S+/g, "")
+		.replace(/[*_`>#[\]()~]/g, "")
+		.replace(/\s+/g, " ")
+		.trim()
+		.toLowerCase();
+}
+
+/** The part of a section that a fill/replace may touch: its text up to the first sub-heading. */
+function ownText(body: string, s: Section, all: Section[]): { start: number; end: number } {
+	const sub = all.find((x) => x.headingStart > s.headingStart && x.headingStart < s.end);
+	return { start: s.contentStart, end: sub ? sub.headingStart : s.end };
+}
+
 /**
  * Sections to fill: template sections with variables whose counterpart in the note is empty,
  * or missing altogether (then `insert` says where to add it). The top-level title section is never added.
@@ -89,7 +107,16 @@ export function sectionFills(noteText: string, template: string, scope: Scope): 
 		if (isEmptySection(content)) continue;
 		const n = noteSections.find((s) => normHeading(s.heading) === normHeading(t.heading));
 		if (n) {
-			if (isEmptySection(noteBody.slice(n.contentStart, n.end))) fills.push({ heading: n.heading, content });
+			if (isEmptySection(noteBody.slice(n.contentStart, n.end))) {
+				fills.push({ heading: n.heading, content });
+				continue;
+			}
+			// Has text: offer a replacement only if it differs (text that already contains the source's counts as the same).
+			const own = ownText(noteBody, n, noteSections);
+			const old = noteBody.slice(own.start, own.end).trim();
+			const a = normText(old);
+			const b = normText(content);
+			if (a && b && a !== b && !a.includes(b)) fills.push({ heading: n.heading, content, replace: { old } });
 			continue;
 		}
 		const before = allTpl.filter((x) => x.headingStart > t.headingStart && x.level <= t.level).map((x) => x.heading);
@@ -125,6 +152,12 @@ export function applySectionFill(noteText: string, fill: SectionFill): string {
 		}
 		// ...else at the top of the note.
 		return prefix + block + body.replace(/^\n+/, "");
+	}
+	if (fill.replace) {
+		// Only if the text is still what was shown when the change was offered.
+		const own = ownText(body, s, sections);
+		if (normText(body.slice(own.start, own.end)) !== normText(fill.replace.old)) return noteText;
+		return prefix + body.slice(0, own.start) + "\n\n" + fill.content.trim() + "\n\n" + body.slice(own.end).replace(/^\n+/, "");
 	}
 	if (!isEmptySection(body.slice(s.contentStart, s.end))) return noteText;
 	const after = body.slice(s.end);

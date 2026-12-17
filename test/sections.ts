@@ -47,7 +47,8 @@ My thoughts here.
 	});
 	t("sections: filled synopsis left alone; heading match ignores colon", () => {
 		const note = emptyNote.replace("## Synopsis:\n\nhttps", "## Synopsis\n\nAlready written.\n\nhttps");
-		assert.deepEqual(sectionFills(note, template, scope), []);
+		// Not filled; only offered as a replacement (which the update leaves unticked).
+		assert.ok(sectionFills(note, template, scope).every((f) => f.replace));
 		const noColon = emptyNote.replace("## Synopsis:", "## Synopsis");
 		assert.equal(sectionFills(noColon, template, scope)[0].heading, "Synopsis");
 	});
@@ -72,6 +73,17 @@ My thoughts here.
 		assert.equal(applySectionFill(engage, fill), "# Engage\n\n## Synopsis:\n\nTaiki loves Chinatsu.\n\nhttps://anilist.co/manga/1\n\n## First Playthrough\n\nx\n\n## Thoughts\n\ny\n");
 		const top = "---\na: 1\n---\n\n\nFirst playthrough:\n- done\n";
 		assert.equal(applySectionFill(top, sectionFills(top, template, scope)[0]), "---\na: 1\n---\n## Synopsis:\n\nTaiki loves Chinatsu.\n\nhttps://anilist.co/manga/1\n\nFirst playthrough:\n- done\n");
+	});
+	t("sections: different synopsis → replace offered; containing the source text → same", () => {
+		const note = "# B\n\n## Synopsis:\n\nOld clipper text.\n\nhttps://x\n\n### my sub notes\n\nkeep me\n\n## Thoughts\n";
+		const f = sectionFills(note, template, scope)[0];
+		assert.deepEqual(f.replace, { old: "Old clipper text.\n\nhttps://x" });
+		const out = applySectionFill(note, f);
+		assert.equal(out, "# B\n\n## Synopsis:\n\nTaiki loves Chinatsu.\n\nhttps://anilist.co/manga/1\n\n### my sub notes\n\nkeep me\n\n## Thoughts\n");
+		// Edited since the scan → left alone.
+		assert.equal(applySectionFill(note.replace("Old clipper", "Edited"), f), note.replace("Old clipper", "Edited"));
+		const same = "# B\n\n## Synopsis:\n\n*Taiki* loves Chinatsu. My own extra line.\n\n## Thoughts\n";
+		assert.deepEqual(sectionFills(same, template, scope), []);
 	});
 	t("sections: title section (# {{title}}) is never added", () => {
 		assert.ok(sectionFills("## Synopsis:\n\nwritten\n", template, scope).every((f) => f.heading !== "{{title}}"));

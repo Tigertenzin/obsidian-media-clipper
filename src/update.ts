@@ -133,12 +133,14 @@ export function compareNote(
 		for (const f of sectionFills(opts.noteText, template, scope)) {
 			changes.push({
 				key: `## ${f.heading}`,
-				kind: f.insert ? "add" : "fill",
-				oldValue: "",
+				kind: f.replace ? "change" : f.insert ? "add" : "fill",
+				oldValue: f.replace?.old ?? "",
 				newValue: f.content,
-				checked: true,
+				// Replacing text you have is never ticked by default.
+				checked: !f.replace,
 				section: f.heading,
 				sectionInsert: f.insert,
+				sectionReplace: f.replace,
 			});
 		}
 	}
@@ -200,7 +202,7 @@ export async function applyChanges(plugin: MediaClipperPlugin, file: TFile, chan
 	}
 	if (sections.length) {
 		await plugin.app.vault.process(file, (text) =>
-			sections.reduce((t, c) => applySectionFill(t, { heading: c.section as string, content: String(c.newValue), insert: c.sectionInsert }), text),
+			sections.reduce((t, c) => applySectionFill(t, { heading: c.section as string, content: String(c.newValue), insert: c.sectionInsert, replace: c.sectionReplace }), text),
 		);
 	}
 }

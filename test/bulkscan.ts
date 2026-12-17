@@ -71,7 +71,7 @@ console.log(`${items.length} notes (${search ? "unlinked, matching by search" : 
 const t0 = Date.now();
 let last = "";
 const opts = {
-	includeDiffs: false,
+	includeDiffs: process.env.MC_DIFFS === "1",
 	cancelled: () => false,
 	onProgress: (d: number, t: number, phase?: string) => {
 		const key = `${phase}${Math.floor(d / 50)}`;
@@ -95,6 +95,9 @@ if (search) {
 	const byKey: Record<string, number> = {};
 	for (const i of withChanges) for (const c of i.changes) byKey[`${i.result.mediaType}.${c.key}`] = (byKey[`${i.result.mediaType}.${c.key}`] ?? 0) + 1;
 	console.log(byKey);
+	const syn = withChanges.flatMap((i) => i.changes.filter((c) => c.section && c.kind === "change").map((c) => ({ f: i.file.basename, c })));
+	console.log(`\nSynopsis replacements offered: ${syn.length}`);
+	for (const { f, c } of syn.slice(0, 4)) console.log(`--- ${f}\n  OLD: ${String(c.oldValue).slice(0, 160).replace(/\n/g, " ⏎ ")}\n  NEW: ${String(c.newValue).slice(0, 160).replace(/\n/g, " ⏎ ")}`);
 }
 console.log("\nNo match / errors:");
 for (const e of errs) console.log(` ! ${e.file.basename}: ${e.error}`);

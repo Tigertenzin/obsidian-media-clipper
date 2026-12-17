@@ -41,6 +41,7 @@ genre: {{genres}}
 publish_date: {{year}}
 source: {{url}}
 episodeProgress:
+ChapterLength: {{episodes}}
 ---
 # {{title}}
 

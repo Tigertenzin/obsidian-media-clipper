@@ -70,7 +70,11 @@ Fixed template values like `mediaStatus: [waiting]` are never compared, and `cov
 - **Missing from your note:** the section is offered as a new one (shown as "new").
   - The template's first section, like Synopsis, goes at the top, under a `# Title` line if the note starts with one.
   - Later sections go before the next heading they precede in the template.
-- **Never touched:** sections with text in them, the rest of the note, and the `# {{title}}` heading, which is never added.
+- **Different text in your note:** offered as a replacement, shown old vs new and **unticked**. In bulk it only appears with *Also show values that differ* on.
+  - A section that already contains the source's text, plus your own lines, counts as the same.
+  - Only the text up to the section's first sub-heading is replaced; sub-headings are kept.
+  - The replacement is skipped if the text changed after the scan.
+- **Never touched:** the rest of the note, and the `# {{title}}` heading, which is never added.
 
 ### Bulk update (notes with a source link)
 
@@ -146,7 +150,7 @@ Available for every type: `title` `year` `releaseDate` `description` `genres` `a
 | Type | Extra variables |
 |---|---|
 | Movie (TMDB) | `originalTitle` `tagline` `runtime` `directors` `writers` `cast` `studios` `countries` `language` `collection` `seriesName` (collection without " Collection") `status` `tmdbRating` `imdbId` `backdrop` |
-| TV (TMDB) | as movie, plus `seasons` `episodes` `creators` `networks` `endDate` `lastAirDate` |
+| TV (TMDB) | as movie, plus `seasons` `episodes` (total episodes; the default TV template puts it in `ChapterLength`, like anime) `creators` `networks` `endDate` `lastAirDate` |
 | Anime / manga (AniList) | `titleEnglish` `titleRomaji` `titleNative` `synonyms` `startDate` `endDate` `status` `format` `source` `country` `season` `seasonYear` `episodes` `episodeDuration` `chapters` `volumes` `studios` `authors` `artists` `staff` `tagsAnilist` `averageScore` `idMal` `isAdult` `banner` |
 | Game (IGDB) | `developer` `publisher` (see setting) `developers` `publishers` `platforms` `themes` `gameModes` `perspectives` `franchises` `series` `franchise` (first franchise, else series) `storyline` `gameType` `steamAppId` `sgdbId` `igdbRating` `criticRating` `coverIgdb` |
 | Book (Goodreads) | `author` `authors` `contributors` `titleComplete` `originalTitle` `pages` `format` `publisher` `isbn` `isbn13` `asin` `language` `editionDate` `series` `seriesPosition` `allSeries` `goodreadsRating` `ratingsCount` `awards` `characters` `places` |
