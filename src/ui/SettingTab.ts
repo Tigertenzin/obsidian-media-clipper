@@ -332,6 +332,17 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 					await save();
 				}),
 			);
+		new Setting(containerEl)
+			.setName("AniList: tag by country")
+			.setDesc('One "country code: tag" per line. Sets {{originTag}} (used in the manga template\'s tags), e.g. KR: manhwa, CN: manhua. Empty for countries not listed (e.g. Japan).')
+			.addTextArea((t) => {
+				t.inputEl.rows = 4;
+				t.inputEl.addClass("mc-genre-map");
+				t.setValue(s.originTags).onChange(async (v) => {
+					s.originTags = v;
+					await save();
+				});
+			});
 		new Setting(containerEl).setName("AniList title language").addDropdown((d) =>
 			d
 				.addOptions({ english: "English (fallback: romaji)", romaji: "Romaji", native: "Native" })

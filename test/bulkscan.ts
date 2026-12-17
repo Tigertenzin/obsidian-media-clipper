@@ -95,6 +95,8 @@ if (search) {
 	const byKey: Record<string, number> = {};
 	for (const i of withChanges) for (const c of i.changes) byKey[`${i.result.mediaType}.${c.key}`] = (byKey[`${i.result.mediaType}.${c.key}`] ?? 0) + 1;
 	console.log(byKey);
+	const tagAdds = withChanges.flatMap((i) => i.changes.filter((c) => c.key === "tags").map((c) => `${i.file.basename}: +${(c.newValue as string[]).filter((x) => !(c.oldValue as string[]).includes(x)).join(", ")}`));
+	console.log(`\nTag additions (${tagAdds.length}):`, tagAdds);
 	const syn = withChanges.flatMap((i) => i.changes.filter((c) => c.section && c.kind === "change").map((c) => ({ f: i.file.basename, c })));
 	console.log(`\nSynopsis replacements offered: ${syn.length}`);
 	for (const { f, c } of syn.slice(0, 4)) console.log(`--- ${f}\n  OLD: ${String(c.oldValue).slice(0, 160).replace(/\n/g, " ⏎ ")}\n  NEW: ${String(c.newValue).slice(0, 160).replace(/\n/g, " ⏎ ")}`);

@@ -62,6 +62,12 @@ export function prepareData(plugin: MediaClipperPlugin, data: MediaData): MediaD
 	data.genres = processGenres(data.genres, data.provider, { splitTmdb: s.splitTmdbGenres, map: s.genreMap });
 	data.allGenres = [...data.genres];
 	if (s.types[data.mediaType].genrePicker === "none") data.genres = [];
+	// {{originTag}}: e.g. "manhwa" for Korean, "manhua" for Chinese AniList entries; empty otherwise.
+	if (data.provider === "anilist") {
+		const country = String(data.country ?? "").toUpperCase();
+		const line = s.originTags.split("\n").map((l) => l.split(":")).find(([c]) => c?.trim().toUpperCase() === country);
+		data.originTag = line?.[1]?.trim() ?? "";
+	}
 	if (data.mediaType === "game") {
 		const devs = (data.developers as string[]) ?? [];
 		const pubs = (data.publishers as string[]) ?? [];

@@ -61,7 +61,8 @@ export function diffProps(rendered: RenderedProp[], existing: Record<string, unk
 			const oldItems = asList(old);
 			const have = new Set(oldItems.map(norm));
 			const missing = (p.value as unknown[]).filter((x) => !have.has(norm(x)));
-			if (missing.length) changes.push({ key: p.key, kind: "merge", oldValue: oldItems, newValue: [...oldItems, ...missing], checked: false });
+			// Adding tags (e.g. "manhwa") never removes anything you set, so those start ticked.
+			if (missing.length) changes.push({ key: p.key, kind: "merge", oldValue: oldItems, newValue: [...oldItems, ...missing], checked: p.key === "tags" });
 			continue;
 		}
 		const same = Array.isArray(old) ? norm(asList(old).join(", ")) === norm(p.value) : norm(old) === norm(p.value);

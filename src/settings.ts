@@ -41,6 +41,8 @@ export interface MediaClipperSettings {
 	includeAdult: boolean;
 	/** AniList keeps "adult" as a flag, not a genre: add an "Adult" genre for flagged entries. */
 	anilistAdultGenre: boolean;
+	/** "country code: tag" per line → {{originTag}} for AniList entries (e.g. KR: manhwa). */
+	originTags: string;
 	anilistTitleLanguage: TitleLanguage;
 	igdbExcludeEditions: boolean;
 	sgdbDimensions: string;
@@ -88,6 +90,7 @@ export const DEFAULT_SETTINGS: MediaClipperSettings = {
 	tmdbPosterSize: "w500",
 	includeAdult: false,
 	anilistAdultGenre: true,
+	originTags: "KR: manhwa\nCN: manhua\nTW: manhua\nHK: manhua",
 	anilistTitleLanguage: "english",
 	igdbExcludeEditions: true,
 	sgdbDimensions: "600x900",

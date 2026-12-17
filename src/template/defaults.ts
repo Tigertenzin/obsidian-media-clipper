@@ -85,7 +85,7 @@ PublicationStatus: "{{status}}"
 	manga: `---
 reviewDate:
 startedDate:
-tags: [review, manga]
+tags: [review, manga, "{{originTag}}"]
 rating:
 ChapterProgress:
 cover: "{{cover}}"

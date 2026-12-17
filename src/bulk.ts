@@ -144,7 +144,9 @@ export async function finishItem(
 		});
 		const sourceKey = plugin.settings.sourceProperty;
 		item.data = data;
-		item.changes = opts.includeDiffs ? all : all.filter((c) => c.kind === "add" || c.kind === "fill" || c.key === sourceKey);
+		item.changes = opts.includeDiffs
+			? all
+			: all.filter((c) => c.kind === "add" || c.kind === "fill" || c.key === sourceKey || (c.key === "tags" && c.kind === "merge"));
 		const sureEnough = !item.match || CONFIDENCE_RANK[item.match.confidence] >= CONFIDENCE_RANK[opts.autoTick ?? "high"];
 		item.checked = item.changes.length > 0 && sureEnough;
 	} catch (e) {

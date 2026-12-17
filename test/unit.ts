@@ -141,6 +141,16 @@ source: {{url}}`,
 	assert.equal(byKey.PublicationStatus.kind, "change");
 	assert.equal(byKey.PublicationStatus.checked, false);
 	assert.deepEqual(byKey.genre.newValue, ["drama", "Romance"]);
+	assert.equal(byKey.genre.checked, false);
+});
+
+t("tags merge is ticked (additions only)", () => {
+	const props = renderProps(`tags: [review, manga, "{{originTag}}"]`, { originTag: "manhwa" });
+	const [c] = diffProps(props, { tags: ["review", "manga", "garden/Sapling"] });
+	assert.equal(c.kind, "merge");
+	assert.equal(c.checked, true);
+	assert.deepEqual(c.newValue, ["review", "manga", "garden/Sapling", "manhwa"]);
+	assert.deepEqual(diffProps(renderProps(`tags: [review, manga, "{{originTag}}"]`, { originTag: "" }), { tags: ["review", "manga"] }), []);
 });
 
 t("settings upgrade adds IGDB renames once, keeps user lines", () => {
