@@ -131,7 +131,15 @@ export function compareNote(
 	// Empty body sections (e.g. "## Synopsis:") that the template fills from a variable.
 	if (opts.noteText !== undefined) {
 		for (const f of sectionFills(opts.noteText, template, scope)) {
-			changes.push({ key: `## ${f.heading}`, kind: "fill", oldValue: "", newValue: f.content, checked: true, section: f.heading });
+			changes.push({
+				key: `## ${f.heading}`,
+				kind: f.insert ? "add" : "fill",
+				oldValue: "",
+				newValue: f.content,
+				checked: true,
+				section: f.heading,
+				sectionInsert: f.insert,
+			});
 		}
 	}
 	return { changes, unchanged };
@@ -192,7 +200,7 @@ export async function applyChanges(plugin: MediaClipperPlugin, file: TFile, chan
 	}
 	if (sections.length) {
 		await plugin.app.vault.process(file, (text) =>
-			sections.reduce((t, c) => applySectionFill(t, { heading: c.section as string, content: String(c.newValue) }), text),
+			sections.reduce((t, c) => applySectionFill(t, { heading: c.section as string, content: String(c.newValue), insert: c.sectionInsert }), text),
 		);
 	}
 }

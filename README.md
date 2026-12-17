@@ -65,7 +65,12 @@ The window always opens, even when nothing differs. It shows:
 
 Fixed template values like `mediaStatus: [waiting]` are never compared, and `cover` is only filled when empty.
 
-**Empty sections are filled too.** A template section that uses a variable, like `## Synopsis:` with `{{description}}`, is offered when the same heading in your note is empty. A section with nothing but a link counts as empty. Headings match without caring about a trailing colon. Sections with text in them, and the rest of the note, are never touched. This works in both the single-note and the bulk update.
+**Empty or missing sections are filled too.** This covers template sections that use a variable, like `## Synopsis:` with `{{description}}`. It works in both the single-note and the bulk update.
+- **Empty in your note:** the section is filled. A section with nothing but a link counts as empty, and headings match with or without a trailing colon.
+- **Missing from your note:** the section is offered as a new one (shown as "new").
+  - The template's first section, like Synopsis, goes at the top, under a `# Title` line if the note starts with one.
+  - Later sections go before the next heading they precede in the template.
+- **Never touched:** sections with text in them, the rest of the note, and the `# {{title}}` heading, which is never added.
 
 ### Bulk update (notes with a source link)
 

@@ -51,7 +51,29 @@ My thoughts here.
 		const noColon = emptyNote.replace("## Synopsis:", "## Synopsis");
 		assert.equal(sectionFills(noColon, template, scope)[0].heading, "Synopsis");
 	});
-	t("sections: note without the heading isn't changed", () => {
-		assert.deepEqual(sectionFills("# X\n\n## Thoughts\n", template, scope), []);
+	t("sections: a later template section goes before the next template heading", () => {
+		const tpl2 = "# {{title}}\n\n## Synopsis\n\nstatic\n\n## Info\n\n{{description}}\n\n## Thoughts\n";
+		const note = "# X\n\n## Synopsis\n\nmine\n\n## Log\n\nlots\n\n## Thoughts\n\nt\n";
+		const f = sectionFills(note, tpl2, scope)[0];
+		assert.equal(f.insert?.first, undefined);
+		assert.equal(applySectionFill(note, f), "# X\n\n## Synopsis\n\nmine\n\n## Log\n\nlots\n\n## Info\n\nTaiki loves Chinatsu.\n\n## Thoughts\n\nt\n");
+	});
+	t("sections: missing first section → at the top, under the title", () => {
+		const note = "---\ntags: [review]\n---\n# Chrono Trigger \n\n## thoughts \n\nlong notes\n";
+		const fills = sectionFills(note, template, scope);
+		assert.equal(fills.length, 1);
+		assert.deepEqual(fills[0].insert, { level: 2, before: ["Thoughts"], first: true });
+		const out = applySectionFill(note, fills[0]);
+		assert.equal(out, "---\ntags: [review]\n---\n# Chrono Trigger \n\n## Synopsis:\n\nTaiki loves Chinatsu.\n\nhttps://anilist.co/manga/1\n\n## thoughts \n\nlong notes\n");
+	});
+	t("sections: missing first section, anchor far down → still under the # title; no title → top", () => {
+		const engage = "# Engage\n\n## First Playthrough\n\nx\n\n## Thoughts\n\ny\n";
+		const fill = sectionFills(engage, template, scope)[0];
+		assert.equal(applySectionFill(engage, fill), "# Engage\n\n## Synopsis:\n\nTaiki loves Chinatsu.\n\nhttps://anilist.co/manga/1\n\n## First Playthrough\n\nx\n\n## Thoughts\n\ny\n");
+		const top = "---\na: 1\n---\n\n\nFirst playthrough:\n- done\n";
+		assert.equal(applySectionFill(top, sectionFills(top, template, scope)[0]), "---\na: 1\n---\n## Synopsis:\n\nTaiki loves Chinatsu.\n\nhttps://anilist.co/manga/1\n\nFirst playthrough:\n- done\n");
+	});
+	t("sections: title section (# {{title}}) is never added", () => {
+		assert.ok(sectionFills("## Synopsis:\n\nwritten\n", template, scope).every((f) => f.heading !== "{{title}}"));
 	});
 }

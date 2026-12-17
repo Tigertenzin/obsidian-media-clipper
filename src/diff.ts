@@ -11,6 +11,8 @@ export interface PropChange {
 	checked: boolean;
 	/** Set for a body section fill (e.g. "Synopsis:") instead of a frontmatter property. */
 	section?: string;
+	/** For a section the note doesn't have yet: where to add it. */
+	sectionInsert?: { level: number; before: string[] };
 }
 
 export interface DiffOptions {

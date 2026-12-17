@@ -18,6 +18,14 @@ export interface Section {
 export interface SectionFill {
 	heading: string;
 	content: string;
+	/** Set when the note doesn't have this heading yet: add it as a new section. */
+	insert?: {
+		level: number;
+		/** Headings that come after this one in the template; the new section goes before the first the note has. */
+		before: string[];
+		/** It's the template's first section after the title: put it at the top of the note instead. */
+		first?: boolean;
+	};
 }
 
 export function findSections(text: string): Section[] {
@@ -63,32 +71,63 @@ export function isEmptySection(content: string): boolean {
 	);
 }
 
-/** Sections to fill: template sections with variables whose counterpart in the note is empty. */
+/**
+ * Sections to fill: template sections with variables whose counterpart in the note is empty,
+ * or missing altogether (then `insert` says where to add it). The top-level title section is never added.
+ */
 export function sectionFills(noteText: string, template: string, scope: Scope): SectionFill[] {
 	const tplBody = splitFrontmatter(template).body;
-	const tplSections = findSections(tplBody).filter((s) => tplBody.slice(s.contentStart, s.end).includes("{{"));
+	const allTpl = findSections(tplBody);
+	const tplSections = allTpl.filter((s) => s.level > 1 && tplBody.slice(s.contentStart, s.end).includes("{{"));
 	if (!tplSections.length) return [];
 	const noteBody = splitFrontmatter(noteText).body;
 	const noteSections = findSections(noteBody);
 	const fills: SectionFill[] = [];
 	for (const t of tplSections) {
-		const n = noteSections.find((s) => normHeading(s.heading) === normHeading(t.heading));
-		if (!n || !isEmptySection(noteBody.slice(n.contentStart, n.end))) continue;
 		// Render just this section's template content (nested headings inside it come along).
 		const content = render(tplBody.slice(t.contentStart, t.end), scope).trim();
 		if (isEmptySection(content)) continue;
-		fills.push({ heading: n.heading, content });
+		const n = noteSections.find((s) => normHeading(s.heading) === normHeading(t.heading));
+		if (n) {
+			if (isEmptySection(noteBody.slice(n.contentStart, n.end))) fills.push({ heading: n.heading, content });
+			continue;
+		}
+		const before = allTpl.filter((x) => x.headingStart > t.headingStart && x.level <= t.level).map((x) => x.heading);
+		const first = !allTpl.some((x) => x.headingStart < t.headingStart && x.level > 1 && x.level <= t.level);
+		fills.push({ heading: t.heading, content, insert: { level: t.level, before, ...(first ? { first: true } : {}) } });
 	}
 	return fills;
 }
 
-/** Writes a fill into the note, if that section is still empty. */
+/** Writes a fill into the note: into the section if it's still empty, or as a new section if it's missing. */
 export function applySectionFill(noteText: string, fill: SectionFill): string {
 	const { fm, body } = splitFrontmatter(noteText);
 	const prefixLen = noteText.length - body.length;
-	const s = findSections(body).find((x) => normHeading(x.heading) === normHeading(fill.heading));
-	if (!s || !isEmptySection(body.slice(s.contentStart, s.end))) return noteText;
+	const prefix = fm === null ? "" : noteText.slice(0, prefixLen);
+	const sections = findSections(body);
+	const s = sections.find((x) => normHeading(x.heading) === normHeading(fill.heading));
+	if (!s) {
+		if (!fill.insert) return noteText;
+		const block = `${"#".repeat(fill.insert.level)} ${fill.heading}\n\n${fill.content.trim()}\n\n`;
+		// A later section goes before the first heading that follows it in the template...
+		if (!fill.insert.first) {
+			const wanted = new Set(fill.insert.before.map(normHeading));
+			const next = sections.find((x) => wanted.has(normHeading(x.heading)) && x.level <= fill.insert!.level);
+			if (next) return prefix + body.slice(0, next.headingStart) + block + body.slice(next.headingStart);
+		}
+		// ...the first one (and any without an anchor) just under a top "# Title" line...
+		const h1 = sections.find((x) => x.level === 1);
+		if (h1 && h1 === sections[0]) {
+			const lineEnd = body.indexOf("\n", h1.headingStart);
+			const at = lineEnd < 0 ? body.length : lineEnd + 1;
+			const rest = body.slice(at).replace(/^\n+/, "");
+			return prefix + body.slice(0, at) + "\n" + block + rest;
+		}
+		// ...else at the top of the note.
+		return prefix + block + body.replace(/^\n+/, "");
+	}
+	if (!isEmptySection(body.slice(s.contentStart, s.end))) return noteText;
 	const after = body.slice(s.end);
 	const newBody = body.slice(0, s.contentStart) + "\n\n" + fill.content.replace(/^\s+/, "") + "\n\n" + after.replace(/^\n+/, "");
-	return (fm === null ? "" : noteText.slice(0, prefixLen)) + newBody;
+	return prefix + newBody;
 }
