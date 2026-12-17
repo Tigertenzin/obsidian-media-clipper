@@ -12,6 +12,7 @@ export interface ReviewChoice {
 	sgdbGameId?: number;
 	developer?: string;
 	publisher?: string;
+	status?: string;
 }
 
 interface CoverOption {
@@ -35,12 +36,19 @@ export class ReviewModal extends Modal {
 	private coverGrid!: HTMLElement;
 	private developers = new Set<string>();
 	private publishers = new Set<string>();
+	private status = "";
 	private matchEl!: HTMLElement;
 
 	constructor(
 		private plugin: MediaClipperPlugin,
 		private data: MediaData,
-		private opts: { coverPicker: boolean; genrePicker: GenrePicker; companyPicker?: boolean },
+		private opts: {
+			coverPicker: boolean;
+			genrePicker: GenrePicker;
+			companyPicker?: boolean;
+			/** Status buttons: values to offer and the one selected to start with. */
+			status?: { values: string[]; selected: string };
+		},
 	) {
 		super(plugin.app);
 		this.cover = data.cover;
@@ -62,6 +70,7 @@ export class ReviewModal extends Modal {
 		const { contentEl } = this;
 		contentEl.createDiv({ cls: "mc-meta", text: MEDIA_LABELS[d.mediaType] });
 
+		if (this.opts.status) this.buildStatusSection(contentEl, this.opts.status);
 		if (this.opts.coverPicker) this.buildCoverSection(contentEl);
 		if (this.opts.companyPicker) {
 			this.buildPicker(contentEl, "Developer", (this.data.developers as string[]) ?? [], this.developers);
@@ -91,6 +100,7 @@ export class ReviewModal extends Modal {
 			cover: this.cover,
 			genres: [...this.genres],
 			sgdbGameId: this.sgdbGame?.id,
+			...(this.opts.status ? { status: this.status } : {}),
 			...(this.opts.companyPicker
 				? { developer: ordered(this.data.developers, this.developers), publisher: ordered(this.data.publishers, this.publishers) }
 				: {}),
@@ -186,6 +196,25 @@ export class ReviewModal extends Modal {
 			});
 			tiles.push(tile);
 		}
+	}
+
+	// ---------- status
+
+	private buildStatusSection(el: HTMLElement, s: { values: string[]; selected: string }) {
+		this.status = s.selected;
+		el.createEl("h4", { text: "Status" });
+		const chipsEl = el.createDiv("mc-chips");
+		const chips: [string, HTMLElement][] = [];
+		const values = s.values.includes(s.selected) || !s.selected ? s.values : [s.selected, ...s.values];
+		for (const v of values) {
+			const chip = chipsEl.createEl("button", { cls: "mc-chip", text: v });
+			chip.addEventListener("click", () => {
+				this.status = v;
+				chips.forEach(([x, c]) => c.toggleClass("is-active", x === this.status));
+			});
+			chips.push([v, chip]);
+		}
+		chips.forEach(([x, c]) => c.toggleClass("is-active", x === this.status));
 	}
 
 	// ---------- developer / publisher

@@ -9,6 +9,7 @@ import { MEDIA_LABELS, MediaData, MediaType, SearchResult } from "./types";
 import { errMsg, safeFileName } from "./util";
 import { processGenres } from "./genres";
 import { VaultIndex } from "./vaultIndex";
+import { knownStatuses } from "./status";
 import { ReviewModal } from "./ui/ReviewModal";
 
 export function templatePath(plugin: MediaClipperPlugin, type: MediaType): string {
@@ -115,15 +116,18 @@ export async function createNoteFor(plugin: MediaClipperPlugin, result: SearchRe
 	const typeSettings = plugin.settings.types[type];
 
 	const wantCoverPicker = type === "game" && plugin.sgdb.ready();
+	let status = typeSettings.defaultStatus;
+	const statusPicker = plugin.settings.askStatus && !!plugin.settings.statusProperty;
 	const companyPicker =
 		type === "game" &&
 		plugin.settings.companyMode === "pick" &&
 		(((data.developers as string[]) ?? []).length > 1 || ((data.publishers as string[]) ?? []).length > 1);
-	if (wantCoverPicker || companyPicker || typeSettings.genrePicker !== "off") {
+	if (wantCoverPicker || companyPicker || statusPicker || typeSettings.genrePicker !== "off") {
 		const choice = await new ReviewModal(plugin, data, {
 			coverPicker: wantCoverPicker,
 			genrePicker: typeSettings.genrePicker,
 			companyPicker,
+			status: statusPicker ? { values: knownStatuses(plugin), selected: status } : undefined,
 		}).choose();
 		if (!choice) return;
 		data.cover = choice.cover;
@@ -131,6 +135,7 @@ export async function createNoteFor(plugin: MediaClipperPlugin, result: SearchRe
 		if (choice.sgdbGameId) data.sgdbId = choice.sgdbGameId;
 		if (choice.developer !== undefined) data.developer = choice.developer;
 		if (choice.publisher !== undefined) data.publisher = choice.publisher;
+		if (choice.status !== undefined) status = choice.status;
 	}
 
 	if (data.partial) {
@@ -142,7 +147,7 @@ export async function createNoteFor(plugin: MediaClipperPlugin, result: SearchRe
 		);
 	}
 	try {
-		const file = await writeNote(plugin, data);
+		const file = await writeNote(plugin, data, status);
 		if (file && plugin.settings.openAfterCreate) await plugin.app.workspace.getLeaf(false).openFile(file);
 	} catch (e) {
 		console.error("[media-clipper]", e);
@@ -150,7 +155,8 @@ export async function createNoteFor(plugin: MediaClipperPlugin, result: SearchRe
 	}
 }
 
-export async function writeNote(plugin: MediaClipperPlugin, data: MediaData): Promise<TFile | null> {
+/** `status`: written to the status property (as a one-item list, like your notes), replacing the template's value. */
+export async function writeNote(plugin: MediaClipperPlugin, data: MediaData, status?: string): Promise<TFile | null> {
 	const ts = plugin.settings.types[data.mediaType];
 	data.coverUrl = data.cover;
 	const scope = buildScope(data);
@@ -177,7 +183,8 @@ export async function writeNote(plugin: MediaClipperPlugin, data: MediaData): Pr
 	}
 
 	const template = await loadTemplate(plugin, data.mediaType);
-	const note = renderNote(template, scope);
+	const prop = plugin.settings.statusProperty.trim();
+	const note = renderNote(template, scope, prop && status ? { [prop]: [status] } : {});
 	return plugin.app.vault.create(path, note.text);
 }
 

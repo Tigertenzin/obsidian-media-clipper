@@ -1,5 +1,6 @@
 import { App, Notice, PluginSettingTab, Setting, TFile } from "obsidian";
 import { FolderSuggest } from "./FolderSuggest";
+import { knownStatuses } from "../status";
 import type MediaClipperPlugin from "../main";
 import { templatePath, writeDefaultTemplate } from "../creator";
 import { errMsg } from "../util";
@@ -147,6 +148,37 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 				});
 			});
 
+		// ---------------- Status
+		new Setting(containerEl).setName("Status").setHeading();
+		new Setting(containerEl)
+			.setName("Status property")
+			.setDesc("The property for your own status (waiting, current, completed…). New notes get it set to the type's default status below. Updates never change it.")
+			.addText((t) =>
+				t.setValue(s.statusProperty).onChange(async (v) => {
+					s.statusProperty = v.trim();
+					await save();
+				}),
+			);
+		new Setting(containerEl)
+			.setName("Pick the status when creating a note")
+			.setDesc("Shows your statuses as buttons in the last step, with the type's default selected. Off: the default is used.")
+			.addToggle((t) =>
+				t.setValue(s.askStatus).onChange(async (v) => {
+					s.askStatus = v;
+					await save();
+				}),
+			);
+		const statuses = knownStatuses(p);
+		new Setting(containerEl)
+			.setName("Other status values")
+			.setDesc(`Comma-separated, offered besides the ones your notes already use (${statuses.slice(0, 8).join(", ")}${statuses.length > 8 ? "…" : ""}).`)
+			.addText((t) =>
+				t.setValue(s.statusExtra).onChange(async (v) => {
+					s.statusExtra = v;
+					await save();
+				}),
+			);
+
 		// ---------------- Genres
 		new Setting(containerEl).setName("Genres").setHeading();
 		new Setting(containerEl)
@@ -254,6 +286,18 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 						await save();
 					}),
 				);
+			new Setting(details)
+				.setName("Default status")
+				.setDesc(`Written to "${s.statusProperty || "(no status property)"}" when a note is created.`)
+				.addDropdown((d) => {
+					d.addOption("", "(keep the template's value)");
+					for (const v of statuses) d.addOption(v, v);
+					if (ts.defaultStatus && !statuses.includes(ts.defaultStatus)) d.addOption(ts.defaultStatus, ts.defaultStatus);
+					d.setValue(ts.defaultStatus).onChange(async (v) => {
+						ts.defaultStatus = v;
+						await save();
+					});
+				});
 			new Setting(details)
 				.setName("Genre picker")
 				.setDesc("Choose which genres to keep before the note is created.")

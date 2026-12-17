@@ -144,6 +144,12 @@ source: {{url}}`,
 	assert.equal(byKey.genre.checked, false);
 });
 
+t("status override replaces the template value or is appended", () => {
+	const tpl = "---\nmediaStatus: [waiting]\nrating:\n---\n";
+	assert.equal(renderNote(tpl, {}, { mediaStatus: ["current"] }).text, "---\nmediaStatus:\n  - current\nrating:\n---\n");
+	assert.equal(renderNote("---\nrating:\n---\n", {}, { myStatus: ["on hold"] }).text, "---\nrating:\nmyStatus:\n  - on hold\n---\n");
+});
+
 t("tags merge is ticked (additions only)", () => {
 	const props = renderProps(`tags: [review, manga, "{{originTag}}"]`, { originTag: "manhwa" });
 	const [c] = diffProps(props, { tags: ["review", "manga", "garden/Sapling"] });

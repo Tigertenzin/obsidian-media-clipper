@@ -104,6 +104,14 @@ Command **Bulk match by search (notes without a source link)…**, or right-clic
 - **Skip notes tagged:** comma-separated.
 - **Tick matches automatically:** exact and sure, or also probable.
 
+### Status
+
+Your own status property (default `mediaStatus`, set in *Settings → Status*):
+- **Default status per media type:** chosen in each type's settings from the values your notes already use, e.g. movies `completed` and books `waiting`. It's written as a one-item list, replacing the template's value.
+- **Pick the status when creating a note** (on by default): the last step shows all known statuses as buttons, with the default selected.
+- **Other status values:** values to offer besides the ones already in your notes.
+- **Updates** never change the status.
+
 ### Games: developer and publisher
 
 IGDB often lists several studios. *Settings → Game developer & publisher* sets what `{{developer}}` and `{{publisher}}` contain: the first studio (default), a choice made when creating the note, or the full comma-separated list. `{{developers}}` / `{{publishers}}` always hold the full lists.

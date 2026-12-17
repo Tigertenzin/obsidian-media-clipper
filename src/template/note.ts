@@ -165,15 +165,20 @@ function listValue(v: unknown): (string | number)[] {
 	return [...new Set(items)];
 }
 
-export function renderFrontmatter(fm: string, scope: Scope): string {
-	return renderProps(fm, scope)
-		.map((p) => (p.raw !== undefined ? p.raw : emit(p.key, p.value, p.isList)))
-		.join("\n");
+/** `overrides` replace a property's value (or add it at the end if the template doesn't have it). */
+export function renderFrontmatter(fm: string, scope: Scope, overrides: Record<string, unknown> = {}): string {
+	const props = renderProps(fm, scope);
+	const lines = props.map((p) => {
+		if (p.key && p.key in overrides) return emit(p.key, overrides[p.key], Array.isArray(overrides[p.key]));
+		return p.raw !== undefined ? p.raw : emit(p.key, p.value, p.isList);
+	});
+	for (const [k, v] of Object.entries(overrides)) if (!props.some((p) => p.key === k)) lines.push(emit(k, v, Array.isArray(v)));
+	return lines.join("\n");
 }
 
-export function renderNote(template: string, scope: Scope): RenderedNote {
+export function renderNote(template: string, scope: Scope, overrides: Record<string, unknown> = {}): RenderedNote {
 	const { fm, body } = splitFrontmatter(template);
-	const frontmatter = fm === null ? "" : renderFrontmatter(fm, scope);
+	const frontmatter = fm === null ? (Object.keys(overrides).length ? renderFrontmatter("", scope, overrides) : "") : renderFrontmatter(fm, scope, overrides);
 	const renderedBody = render(body, scope);
 	const text = (frontmatter ? `---\n${frontmatter}\n---\n` : "") + renderedBody;
 	return { frontmatter, body: renderedBody, text };

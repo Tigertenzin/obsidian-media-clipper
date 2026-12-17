@@ -19,6 +19,8 @@ export interface TypeSettings {
 	fileName: string;
 	/** Genre picker before creating: off, on with everything ticked, on with nothing ticked. */
 	genrePicker: GenrePicker;
+	/** Status new notes start with (written to the status property). Empty = leave the template's value. */
+	defaultStatus: string;
 }
 
 export interface MediaClipperSettings {
@@ -61,6 +63,13 @@ export interface MediaClipperSettings {
 	/** Notes with any of these tags are never matched by search. */
 	matchSkipTags: string;
 
+	/** Frontmatter property for your own status (waiting / current / completed…). */
+	statusProperty: string;
+	/** Status values to offer besides the ones already used in the vault (comma-separated). */
+	statusExtra: string;
+	/** Show the status buttons when creating a note, so it can be picked each time. */
+	askStatus: boolean;
+
 	lastFilter: MediaType | "all";
 }
 
@@ -78,12 +87,12 @@ export const DEFAULT_SETTINGS: MediaClipperSettings = {
 	coverFolder: "Media/Covers",
 
 	types: {
-		movie: { enabled: true, folder: "", fileName: "{{title}} ({{year}})", genrePicker: "off" },
-		tv: { enabled: true, folder: "", fileName: "{{title}} ({{year}})", genrePicker: "off" },
-		anime: { enabled: true, folder: "", fileName: "{{title}}", genrePicker: "off" },
-		manga: { enabled: true, folder: "", fileName: "{{title}}", genrePicker: "off" },
-		game: { enabled: true, folder: "", fileName: "{{title}}", genrePicker: "off" },
-		book: { enabled: true, folder: "", fileName: "{{title}} by {{author}}", genrePicker: "none" },
+		movie: { enabled: true, folder: "", fileName: "{{title}} ({{year}})", genrePicker: "off", defaultStatus: "completed" },
+		tv: { enabled: true, folder: "", fileName: "{{title}} ({{year}})", genrePicker: "off", defaultStatus: "completed" },
+		anime: { enabled: true, folder: "", fileName: "{{title}}", genrePicker: "off", defaultStatus: "waiting" },
+		manga: { enabled: true, folder: "", fileName: "{{title}}", genrePicker: "off", defaultStatus: "waiting" },
+		game: { enabled: true, folder: "", fileName: "{{title}}", genrePicker: "off", defaultStatus: "waiting" },
+		book: { enabled: true, folder: "", fileName: "{{title}} by {{author}}", genrePicker: "none", defaultStatus: "waiting" },
 	},
 
 	tmdbLanguage: "en-US",
@@ -104,6 +113,10 @@ export const DEFAULT_SETTINGS: MediaClipperSettings = {
 	tagTypeMap: ["anime: anime", "manga: manga", "myGaming: game", "game: game", "novel: book", "book: book", "movie: movie", "tvseries: tv", "tv: tv"].join("\n"),
 	matchAutoTick: "high",
 	matchSkipTags: "fanfic, hgame",
+
+	statusProperty: "mediaStatus",
+	statusExtra: "waiting, current, completed, on hold, abandoned",
+	askStatus: true,
 
 	lastFilter: "all",
 };
