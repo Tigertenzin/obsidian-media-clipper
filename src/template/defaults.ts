@@ -11,12 +11,12 @@ reviewDate:
 startedDate:
 rating:
 tags: [review, movie]
-cover: {{cover}}
+cover: "{{cover}}"
 mediaStatus: [completed]
-genre: {{genres}}
-publish_date: {{year}}
-source: {{url}}
-seriesName: {{seriesName}}
+genre: "{{genres}}"
+publish_date: "{{year}}"
+source: "{{url}}"
+seriesName: "{{seriesName}}"
 ---
 # {{title}}
 
@@ -35,13 +35,13 @@ reviewDate:
 startedDate:
 rating:
 tags: [review, tvseries]
-cover: {{cover}}
+cover: "{{cover}}"
 mediaStatus: [completed]
-genre: {{genres}}
-publish_date: {{year}}
-source: {{url}}
+genre: "{{genres}}"
+publish_date: "{{year}}"
+source: "{{url}}"
 episodeProgress:
-ChapterLength: {{episodes}}
+ChapterLength: "{{episodes}}"
 ---
 # {{title}}
 
@@ -58,17 +58,17 @@ ChapterLength: {{episodes}}
 	anime: `---
 reviewDate:
 startedDate:
-tags: [review, anime, {% if format == "Movie" %}movie{% else %}tvseries{% endif %}]
+tags: [review, anime, '{% if format == "Movie" %}movie{% else %}tvseries{% endif %}']
 rating:
 episodeProgress:
-cover: {{cover}}
+cover: "{{cover}}"
 mediaStatus: [waiting]
-genre: {{genres}}
-source: {{url}}
-seriesStartDate: {{startDate}}
-seriesEndDate: {{endDate}}
-ChapterLength: {{episodes}}
-PublicationStatus: {{status}}
+genre: "{{genres}}"
+source: "{{url}}"
+seriesStartDate: "{{startDate}}"
+seriesEndDate: "{{endDate}}"
+ChapterLength: "{{episodes}}"
+PublicationStatus: "{{status}}"
 ---
 # {{title}}
 
@@ -88,14 +88,14 @@ startedDate:
 tags: [review, manga]
 rating:
 ChapterProgress:
-cover: {{cover}}
+cover: "{{cover}}"
 mediaStatus: [waiting]
-genre: {{genres}}
-source: {{url}}
-seriesStartDate: {{startDate}}
-seriesEndDate: {{endDate}}
-ChapterLength: {{chapters}}
-PublicationStatus: {{status}}
+genre: "{{genres}}"
+source: "{{url}}"
+seriesStartDate: "{{startDate}}"
+seriesEndDate: "{{endDate}}"
+ChapterLength: "{{chapters}}"
+PublicationStatus: "{{status}}"
 ---
 # {{title}}
 
@@ -116,14 +116,14 @@ rating:
 timePlayed:
 tags: [review, myGaming]
 mediaStatus: [waiting]
-cover: {{cover}}
-genre: {{genres}}
-developer: {{developer}}
-publisher: {{publisher}}
-releaseDate: {{releaseDate}}
-source: {{url}}
-publish_date: {{year}}
-seriesName: {{franchise}}
+cover: "{{cover}}"
+genre: "{{genres}}"
+developer: "{{developer}}"
+publisher: "{{publisher}}"
+releaseDate: "{{releaseDate}}"
+source: "{{url}}"
+publish_date: "{{year}}"
+seriesName: "{{franchise}}"
 ---
 # {{title}}
 
@@ -141,12 +141,12 @@ reviewDate:
 startedDate:
 rating:
 progress:
-cover: {{cover}}
+cover: "{{cover}}"
 mediaStatus: [waiting]
-genre: {{genres}}
-publish_date: {{year}}
-total_pages: {{pages}}
-source: {{url}}
+genre: "{{genres}}"
+publish_date: "{{year}}"
+total_pages: "{{pages}}"
+source: "{{url}}"
 ---
 # {{title}} by {{author}}
 

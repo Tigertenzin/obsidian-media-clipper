@@ -522,3 +522,22 @@
 	color: var(--text-warning);
 	margin-top: 2px;
 }
+
+/* ---------- phones ---------- */
+/* Obsidian makes buttons in setting rows full width on phones; keep chips compact. */
+.mc-chips .mc-chip,
+.is-phone .modal .setting-item-control .mc-chips button.mc-chip {
+	width: auto;
+	flex: 0 0 auto;
+}
+.is-phone .setting-item-control .mc-chips {
+	justify-content: flex-start;
+	width: 100%;
+}
+.is-phone .mc-cover-grid {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--size-4-1);
+}
+.is-phone .mc-existing {
+	flex-wrap: wrap;
+}

@@ -136,7 +136,7 @@ The syntax follows the Obsidian Web Clipper:
 {% endfor %}
 ```
 
-**Frontmatter keeps real types.** Unquoted `{{…}}` is fine in frontmatter, e.g. `genre: {{genres}}`. When a property value is a single `{{expression}}`, its type is kept: lists stay YAML lists and numbers stay numbers. Empty values become empty properties.
+**Frontmatter keeps real types.** Quote variables in frontmatter: `genre: "{{genres}}"`. Unquoted `{{…}}` isn't valid YAML, and Obsidian's Properties view rewrites it into `"{ genres }":` lines. The plugin repairs and quotes such lines automatically when it loads a template, and tells you when it does. When a property value is a single `{{expression}}`, its type is kept: lists stay YAML lists and numbers stay numbers. Empty values become empty properties.
 
 **Filters:** `join` `split` `first` `last` `slice` `length` `unique` `list` `numbered` `wikilink` `link` `image` `tag` `wrap` `trim` `lower` `upper` `capitalize` `title` `replace` (with `"/regex/flags"` support) `truncate` `safe_name` `strip_tags` `markdown` `blockquote` `callout` `default` `string` `number` `round` `calc` `date`.
 
@@ -169,5 +169,20 @@ MC_KEYS_FILE=/path/to/file npm run test:live [-- <type> <query>]
 `node test/run.mjs compare "<vault folder>" [anilistSample] [outDir]` re-fetches existing notes in a folder (read-only) and writes a per-property report of what matches and what would change. `MC_MATCH=<regex>` limits it to matching source URLs.
 
 `test:live` calls the real APIs and writes rendered notes to `test/out/`. It reads `KEY=value` lines (`TMDB_API_KEY`, `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`, `STEAMGRIDDB_API_KEY`) from `MC_KEYS_FILE`, or from environment variables.
+
+### Testing the phone layout (desktop)
+
+Obsidian is Electron, so a **second, separate** Obsidian window can be driven from a script:
+1. Make a throwaway test vault with the plugin (`main.js`, `manifest.json`, `styles.css`, a `data.json`) and a few notes.
+2. Start Obsidian with its own profile and remote debugging:
+   `obsidian --user-data-dir=/tmp/mc-profile --remote-debugging-port=9333`
+   Put an `obsidian.json` in that profile listing the test vault with `"open": true`.
+3. Drive it with `test/cdp.mjs`:
+   - `node test/cdp.mjs eval "app.emulateMobile(true)"` switches to mobile mode (this reloads the app);
+   - `node test/cdp.mjs viewport 390 844` sets a phone-sized screen;
+   - `node test/cdp.mjs eval "app.commands.executeCommandById('media-clipper:new-media-note')"` runs a command;
+   - `node test/cdp.mjs shot out.png` takes a screenshot.
+
+This catches layout problems. Real-device behaviour (network requests and touch) still needs a phone; BRAT works on mobile.
 
 Releases are built by GitHub Actions when a version tag is pushed. Bump `manifest.json`, `package.json` and `versions.json`, then `git tag x.y.z && git push --tags`.

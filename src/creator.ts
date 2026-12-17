@@ -4,6 +4,7 @@ import { httpBinary } from "./http";
 import { DEFAULT_TEMPLATES } from "./template/defaults";
 import { render } from "./template/engine";
 import { renderNote } from "./template/note";
+import { repairTemplate } from "./template/repair";
 import { MEDIA_LABELS, MediaData, MediaType, SearchResult } from "./types";
 import { errMsg, safeFileName } from "./util";
 import { processGenres } from "./genres";
@@ -27,7 +28,16 @@ export async function ensureFolder(plugin: MediaClipperPlugin, folder: string): 
 export async function loadTemplate(plugin: MediaClipperPlugin, type: MediaType): Promise<string> {
 	const path = templatePath(plugin, type);
 	const file = plugin.app.vault.getAbstractFileByPath(path);
-	if (file instanceof TFile) return plugin.app.vault.read(file);
+	if (file instanceof TFile) {
+		const text = await plugin.app.vault.read(file);
+		// Obsidian rewrites unquoted {{…}} in frontmatter when a template is edited in the Properties view.
+		const fixed = repairTemplate(text);
+		if (fixed.repaired) {
+			await plugin.app.vault.modify(file, fixed.text);
+			new Notice(`Media Clipper: fixed ${path} — Obsidian had rewritten some {{…}} properties. They're quoted now so it won't happen again.`, 10000);
+		}
+		return fixed.text;
+	}
 	await writeDefaultTemplate(plugin, type, false);
 	return DEFAULT_TEMPLATES[type];
 }
