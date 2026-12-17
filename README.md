@@ -42,7 +42,12 @@ Command **Change cover of current note**, or right-click a note → *Change medi
 | Movies / TV | TMDB's posters, best rated first |
 | Anime / manga | AniList's single cover |
 
-You can also paste any image link. With *Covers → Download* on, the chosen image is saved to the cover folder.
+You can also paste any image link.
+
+**Downloaded covers.** If the note's cover is an image in your vault (`[[Media/Covers/….jpg]]`), the picker shows it and says it's a local file.
+- **Save the new cover in the vault:** a toggle, on by default when the old one was local or *Covers → Download* is on.
+- **Old image:** moved to the trash, following your *Deleted files* setting so it can be restored, unless another note links to or embeds it; then it's kept and the picker says which notes use it. You can switch the trashing off.
+- **File name:** the new download takes the old image's name.
 
 ### Updating one note
 

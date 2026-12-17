@@ -10,20 +10,37 @@ import { errMsg } from "../util";
  * games also get a SteamGridDB search to switch to a different game entry.
  * Resolves with the chosen image URL, or null.
  */
+export interface CoverChoice {
+	url: string;
+	/** Save the new cover into the vault. */
+	download: boolean;
+	/** Move the old downloaded image to the trash. */
+	trashOld: boolean;
+}
+
 export class CoverModal extends Modal {
-	private resolve!: (url: string | null) => void;
+	private resolve!: (c: CoverChoice | null) => void;
+	private download: boolean;
+	private trashOld = true;
 	private done = false;
 	private selected: string;
 	private tiles: { url: string; el: HTMLElement }[] = [];
 	private groupsEl!: HTMLElement;
 	private chooseBtn?: HTMLButtonElement;
 
-	constructor(private plugin: MediaClipperPlugin, private data: MediaData, private current: string) {
+	constructor(
+		private plugin: MediaClipperPlugin,
+		private data: MediaData,
+		/** Something an <img> can show: a web URL, or the vault resource path of a downloaded cover. */
+		private current: string,
+		private opts: { local?: { path: string; usedBy: string[] }; download: boolean },
+	) {
 		super(plugin.app);
 		this.selected = current;
+		this.download = opts.download;
 	}
 
-	choose(): Promise<string | null> {
+	choose(): Promise<CoverChoice | null> {
 		return new Promise((res) => {
 			this.resolve = res;
 			this.open();
@@ -38,7 +55,18 @@ export class CoverModal extends Modal {
 		if (this.current) {
 			const cur = contentEl.createDiv("mc-current-cover");
 			cur.createEl("img", { attr: { src: this.current, referrerpolicy: "no-referrer" } });
-			cur.createDiv({ cls: "mc-meta", text: "Current cover — pick a new one below." });
+			const info = cur.createDiv();
+			info.createDiv({ cls: "mc-meta", text: "Current cover — pick a new one below." });
+			const local = this.opts.local;
+			if (local) {
+				info.createDiv({ cls: "mc-local-note", text: `This is a downloaded image in your vault: ${local.path}` });
+				if (local.usedBy.length) {
+					info.createDiv({
+						cls: "mc-local-warn",
+						text: `It's also used by ${local.usedBy.slice(0, 3).join(", ")}${local.usedBy.length > 3 ? ` and ${local.usedBy.length - 3} more` : ""}, so it will be kept.`,
+					});
+				}
+			}
 		}
 		this.groupsEl = contentEl.createDiv();
 
@@ -53,6 +81,17 @@ export class CoverModal extends Modal {
 			});
 
 		new Setting(contentEl)
+			.setName("Save the new cover in the vault")
+			.setDesc(`Downloads it into ${this.plugin.settings.coverFolder || "the cover folder"} instead of linking to it online.`)
+			.addToggle((t) => t.setValue(this.download).onChange((v) => (this.download = v)));
+		if (this.opts.local && !this.opts.local.usedBy.length) {
+			new Setting(contentEl)
+				.setName("Move the old image to the trash")
+				.setDesc(`${this.opts.local.path} — follows your "Deleted files" setting (system or Obsidian trash), so it can be restored.`)
+				.addToggle((t) => t.setValue(this.trashOld).onChange((v) => (this.trashOld = v)));
+		}
+
+		new Setting(contentEl)
 			.addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
 			.addButton((b) => {
 				this.chooseBtn = b.buttonEl;
@@ -60,7 +99,11 @@ export class CoverModal extends Modal {
 					.setCta()
 					.onClick(() => {
 						this.done = true;
-						this.resolve(this.selected && this.selected !== this.current ? this.selected : null);
+						this.resolve(
+							this.selected && this.selected !== this.current
+								? { url: this.selected, download: this.download, trashOld: this.trashOld && !this.opts.local?.usedBy.length }
+								: null,
+						);
 						this.close();
 					});
 			});
