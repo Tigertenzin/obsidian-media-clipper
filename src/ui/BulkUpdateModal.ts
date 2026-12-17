@@ -1,5 +1,6 @@
 import { Modal, Notice, Setting, setIcon } from "obsidian";
 import type MediaClipperPlugin from "../main";
+import { keyboardAware } from "./keyboard";
 import { applyBulk, BulkItem, collectNotes, collectUnlinked, finishItem, matchNotes, scanNotes } from "../bulk";
 import { Confidence } from "../match";
 import { MEDIA_LABELS, MediaType, PROVIDER_NAMES, SearchResult } from "../types";
@@ -24,6 +25,7 @@ const CONFIDENCE_LABELS: Record<Confidence, string> = {
  *  - "search": notes without such a link, matched by name + tags; the new link replaces the old one
  */
 export class BulkUpdateModal extends Modal {
+	private stopKeyboard: () => void = () => {};
 	private folder: string;
 	private recursive = true;
 	private types: Set<MediaType>;
@@ -40,11 +42,13 @@ export class BulkUpdateModal extends Modal {
 	}
 
 	onOpen() {
+		this.stopKeyboard = keyboardAware(this);
 		this.modalEl.addClass("media-clipper-bulk");
 		this.showSetup();
 	}
 
 	onClose() {
+		this.stopKeyboard();
 		this.cancelled = true;
 		this.contentEl.empty();
 	}

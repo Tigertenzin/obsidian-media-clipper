@@ -1,6 +1,7 @@
 import { Modal, setIcon, TFile } from "obsidian";
 import { ExistingNote, VaultIndex } from "../vaultIndex";
 import type MediaClipperPlugin from "../main";
+import { keyboardAware } from "./keyboard";
 import { MEDIA_LABELS, MediaType, PROVIDER_NAMES, SearchResult } from "../types";
 import { errMsg } from "../util";
 
@@ -20,6 +21,7 @@ const TYPE_ICONS: Record<MediaType, string> = {
  * Keyboard: type to search (debounced), ↑/↓ to move, Enter to pick, Tab / Shift+Tab to change filter.
  */
 export class SearchModal extends Modal {
+	private stopKeyboard: () => void = () => {};
 	private input!: HTMLInputElement;
 	private chipsEl!: HTMLElement;
 	private listEl!: HTMLElement;
@@ -45,6 +47,7 @@ export class SearchModal extends Modal {
 	}
 
 	onOpen() {
+		this.stopKeyboard = keyboardAware(this);
 		this.modalEl.addClass("media-clipper-search");
 		this.titleEl.setText(this.opts.title ?? "New media note");
 		const { contentEl } = this;
@@ -71,6 +74,7 @@ export class SearchModal extends Modal {
 	}
 
 	onClose() {
+		this.stopKeyboard();
 		if (this.timer) window.clearTimeout(this.timer);
 		this.searchId++;
 		this.contentEl.empty();

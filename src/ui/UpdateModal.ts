@@ -1,5 +1,6 @@
 import { Modal, Setting, TFile } from "obsidian";
 import type MediaClipperPlugin from "../main";
+import { keyboardAware } from "./keyboard";
 import { PropChange } from "../diff";
 import { MEDIA_LABELS, MediaData, PROVIDER_NAMES } from "../types";
 import type { Unchanged } from "../update";
@@ -17,6 +18,7 @@ export const KIND_LABELS: Record<PropChange["kind"], string> = {
  * Resolves with the ticked changes, "search" to pick a different match, or null.
  */
 export class UpdateModal extends Modal {
+	private stopKeyboard: () => void = () => {};
 	private resolve!: (c: PropChange[] | "search" | null) => void;
 	private done = false;
 
@@ -44,6 +46,7 @@ export class UpdateModal extends Modal {
 	}
 
 	onOpen() {
+		this.stopKeyboard = keyboardAware(this);
 		this.modalEl.addClass("media-clipper-update");
 		this.titleEl.setText(`Update "${this.file.basename}"`);
 		const { contentEl } = this;
@@ -103,6 +106,7 @@ export class UpdateModal extends Modal {
 	}
 
 	onClose() {
+		this.stopKeyboard();
 		if (!this.done) this.resolve(null);
 		this.contentEl.empty();
 	}

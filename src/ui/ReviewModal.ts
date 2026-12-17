@@ -1,5 +1,6 @@
 import { Modal, Setting } from "obsidian";
 import type MediaClipperPlugin from "../main";
+import { keyboardAware } from "./keyboard";
 import { GenrePicker } from "../settings";
 import { SgdbGame, SgdbGrid } from "../providers/steamgriddb";
 import { MEDIA_LABELS, MediaData } from "../types";
@@ -25,6 +26,7 @@ interface CoverOption {
  *  - any type with the genre picker on: tick the genres to keep
  */
 export class ReviewModal extends Modal {
+	private stopKeyboard: () => void = () => {};
 	private resolve!: (c: ReviewChoice | null) => void;
 	private done = false;
 	private cover: string;
@@ -53,6 +55,7 @@ export class ReviewModal extends Modal {
 	}
 
 	onOpen() {
+		this.stopKeyboard = keyboardAware(this);
 		this.modalEl.addClass("media-clipper-review");
 		const d = this.data;
 		this.titleEl.setText(`${d.title}${d.year ? ` (${d.year})` : ""}`);
@@ -96,6 +99,7 @@ export class ReviewModal extends Modal {
 	}
 
 	onClose() {
+		this.stopKeyboard();
 		if (!this.done) this.resolve(null);
 		this.contentEl.empty();
 	}

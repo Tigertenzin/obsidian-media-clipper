@@ -1,5 +1,6 @@
 import { Modal, Setting } from "obsidian";
 import type MediaClipperPlugin from "../main";
+import { keyboardAware } from "./keyboard";
 import { CoverGroup, CoverOption, goodreadsCovers, openLibraryCovers, tmdbPosters } from "../covers";
 import { SgdbGame } from "../providers/steamgriddb";
 import { MediaData } from "../types";
@@ -19,6 +20,7 @@ export interface CoverChoice {
 }
 
 export class CoverModal extends Modal {
+	private stopKeyboard: () => void = () => {};
 	private resolve!: (c: CoverChoice | null) => void;
 	private download: boolean;
 	private trashOld = true;
@@ -48,6 +50,7 @@ export class CoverModal extends Modal {
 	}
 
 	onOpen() {
+		this.stopKeyboard = keyboardAware(this);
 		this.modalEl.addClass("media-clipper-review");
 		this.titleEl.setText(`Cover: ${this.data.title}${this.data.year ? ` (${this.data.year})` : ""}`);
 		const { contentEl } = this;
@@ -112,6 +115,7 @@ export class CoverModal extends Modal {
 	}
 
 	onClose() {
+		this.stopKeyboard();
 		if (!this.done) this.resolve(null);
 		this.contentEl.empty();
 	}
