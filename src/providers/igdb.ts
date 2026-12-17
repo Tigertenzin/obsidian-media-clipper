@@ -7,6 +7,10 @@ const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
 const IMG = "https://images.igdb.com/igdb/image/upload";
 /** IGDB external game source id for Steam. */
 const STEAM_SOURCE = 1;
+const DETAIL_FIELDS = `name,slug,url,summary,storyline,first_release_date,total_rating,aggregated_rating,
+genres.name,themes.name,game_modes.name,player_perspectives.name,platforms.name,franchises.name,collections.name,
+involved_companies.developer,involved_companies.publisher,involved_companies.company.name,
+cover.image_id,external_games.external_game_source,external_games.category,external_games.uid,game_type.type`;
 
 export interface IgdbOptions {
 	clientId: string;
@@ -105,16 +109,29 @@ export class IgdbProvider implements Provider {
 
 	async details(r: SearchResult): Promise<MediaData> {
 		const where = r.id.startsWith("slug:") ? `where slug = "${r.id.slice(5).replace(/"/g, "")}";` : `where id = ${Number(r.id)};`;
-		const rows = await this.query(
-			"games",
-			`fields name,slug,url,summary,storyline,first_release_date,total_rating,aggregated_rating,
-			genres.name,themes.name,game_modes.name,player_perspectives.name,platforms.name,franchises.name,collections.name,
-			involved_companies.developer,involved_companies.publisher,involved_companies.company.name,
-			cover.image_id,external_games.external_game_source,external_games.category,external_games.uid,game_type.type;
-			${where} limit 1;`,
-		);
-		const g = rows[0];
-		if (!g) throw new Error("IGDB: game not found");
+		const rows = await this.query("games", `fields ${DETAIL_FIELDS}; ${where} limit 1;`);
+		if (!rows[0]) throw new Error("IGDB: game not found");
+		return this.toData(rows[0]);
+	}
+
+	/** Many games at once (used by bulk update). Keyed by the result id ("123" or "slug:name"). */
+	async detailsMany(results: SearchResult[]): Promise<Map<string, MediaData>> {
+		const out = new Map<string, MediaData>();
+		const ids = [...new Set(results.filter((r) => !r.id.startsWith("slug:")).map((r) => Number(r.id)))];
+		const slugs = [...new Set(results.filter((r) => r.id.startsWith("slug:")).map((r) => r.id.slice(5).replace(/"/g, "")))];
+		const run = async (where: string) => {
+			for (const g of await this.query("games", `fields ${DETAIL_FIELDS}; where ${where}; limit 500;`)) {
+				const d = this.toData(g);
+				out.set(String(g.id), d);
+				out.set(`slug:${g.slug}`, d);
+			}
+		};
+		for (let i = 0; i < ids.length; i += 200) await run(`id = (${ids.slice(i, i + 200).join(",")})`);
+		for (let i = 0; i < slugs.length; i += 200) await run(`slug = (${slugs.slice(i, i + 200).map((s) => `"${s}"`).join(",")})`);
+		return out;
+	}
+
+	private toData(g: any): MediaData {
 		const names = (xs: any[] | undefined) => (xs ?? []).map((x) => x.name).filter(Boolean);
 		const companies: any[] = g.involved_companies ?? [];
 		const companyNames = (flag: string) => [...new Set(companies.filter((c) => c[flag]).map((c) => c.company?.name).filter(Boolean))] as string[];

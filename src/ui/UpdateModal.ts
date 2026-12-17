@@ -3,7 +3,7 @@ import type MediaClipperPlugin from "../main";
 import { PropChange } from "../diff";
 import { MEDIA_LABELS, MediaData, PROVIDER_NAMES } from "../types";
 
-const KIND_LABELS: Record<PropChange["kind"], string> = {
+export const KIND_LABELS: Record<PropChange["kind"], string> = {
 	add: "new",
 	fill: "empty → filled",
 	merge: "add items",
@@ -50,8 +50,8 @@ export class UpdateModal extends Modal {
 			const head = body.createDiv("mc-change-head");
 			head.createSpan({ cls: "mc-change-key", text: c.key });
 			head.createSpan({ cls: "mc-change-kind", text: KIND_LABELS[c.kind] });
-			if (c.kind === "change" || c.kind === "merge") body.createDiv({ cls: "mc-change-old", text: show(c.oldValue) });
-			body.createDiv({ cls: "mc-change-new", text: show(c.newValue) });
+			if (c.kind === "change" || c.kind === "merge") body.createDiv({ cls: "mc-change-old", text: showValue(c.oldValue) });
+			body.createDiv({ cls: "mc-change-new", text: showValue(c.newValue) });
 		}
 
 		new Setting(contentEl)
@@ -74,7 +74,7 @@ export class UpdateModal extends Modal {
 	}
 }
 
-function show(v: unknown): string {
+export function showValue(v: unknown): string {
 	if (v == null || v === "") return "(empty)";
 	if (Array.isArray(v)) return v.join(", ") || "(empty)";
 	const s = String(v);

@@ -59,4 +59,6 @@ export interface Provider {
 	/** Recognise a pasted URL for this provider and turn it into a result. */
 	fromUrl?(query: string): SearchResult | null;
 	details(result: SearchResult): Promise<MediaData>;
+	/** Batch lookup for bulk update, keyed by result id. Providers without it are fetched one by one. */
+	detailsMany?(results: SearchResult[]): Promise<Map<string, MediaData>>;
 }

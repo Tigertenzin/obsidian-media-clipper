@@ -34,10 +34,23 @@ Command **Media Clipper: Update metadata of current note**, or right-click a not
 - A list of differences opens. **Missing and empty properties are ticked**; properties where your note has a different value, and list items to add (e.g. extra genres), are not ticked, so nothing you've edited gets overwritten unless you choose to.
 - `cover` is only filled when empty, and `source` is never changed. The note body isn't touched.
 
+### Bulk update
+
+Command **Media Clipper: Bulk update metadata…**, or right-click a folder → *Bulk update media metadata*:
+
+1. Pick a folder (with or without subfolders), the media types, and whether to also list values that differ from your notes (off = only fill empty or missing properties).
+2. **Scan** looks up every note with a source link and works out what would change. Nothing is written yet. AniList and IGDB are fetched in batches, so ~1,200 notes take about a minute. Goodreads goes slowly on purpose.
+3. **Review:** every note with updates is listed with a checkbox. Expand a note to tick or untick single properties, or click a property chip at the top to tick or untick it in every note. Notes that couldn't be checked are listed separately.
+4. **Apply** writes only what's ticked.
+
+### Games: developer and publisher
+
+IGDB often lists several studios. *Settings → Game developer & publisher* sets what `{{developer}}` and `{{publisher}}` contain: the first studio (default), a choice made when creating the note, or the full comma-separated list. `{{developers}}` / `{{publishers}}` always hold the full lists.
+
 ### Genres
 
 - **Split TMDB combined genres** (on by default): `Sci-Fi & Fantasy` → `Sci-Fi`, `Fantasy`.
-- **Rename genres:** one `From: To` per line, for every source, e.g. `Science Fiction: Sci-Fi`, `Role-playing (RPG): RPG`. An empty `To` drops the genre.
+- **Rename genres:** one `From: To` per line, for every source, e.g. `Science Fiction: Sci-Fi`, `Role-playing (RPG): RPG`. An empty `To` drops the genre. Defaults: `Science Fiction: Sci-Fi`, `Role-playing (RPG): RPG`, `Platform: Platformer`, `Turn-based strategy (TBS): Turn Based`.
 
 ## Getting keys
 
@@ -78,7 +91,7 @@ Available for every type: `title` `year` `releaseDate` `description` `genres` `a
 | Movie (TMDB) | `originalTitle` `tagline` `runtime` `directors` `writers` `cast` `studios` `countries` `language` `collection` `seriesName` (collection without " Collection") `status` `tmdbRating` `imdbId` `backdrop` |
 | TV (TMDB) | as movie, plus `seasons` `episodes` `creators` `networks` `endDate` `lastAirDate` |
 | Anime / manga (AniList) | `titleEnglish` `titleRomaji` `titleNative` `synonyms` `startDate` `endDate` `status` `format` `source` `country` `season` `seasonYear` `episodes` `episodeDuration` `chapters` `volumes` `studios` `authors` `artists` `staff` `tagsAnilist` `averageScore` `idMal` `isAdult` `banner` |
-| Game (IGDB) | `developers` `publishers` `platforms` `themes` `gameModes` `perspectives` `franchises` `series` `franchise` (first franchise, else series) `storyline` `gameType` `steamAppId` `sgdbId` `igdbRating` `criticRating` `coverIgdb` |
+| Game (IGDB) | `developer` `publisher` (see setting) `developers` `publishers` `platforms` `themes` `gameModes` `perspectives` `franchises` `series` `franchise` (first franchise, else series) `storyline` `gameType` `steamAppId` `sgdbId` `igdbRating` `criticRating` `coverIgdb` |
 | Book (Goodreads) | `author` `authors` `contributors` `titleComplete` `originalTitle` `pages` `format` `publisher` `isbn` `isbn13` `asin` `language` `editionDate` `series` `seriesPosition` `allSeries` `goodreadsRating` `ratingsCount` `awards` `characters` `places` |
 
 `status` for AniList is one of `Finished`, `Releasing`, `Not Yet Released`, `Cancelled`, `Hiatus`. Book `year` / `releaseDate` are the *first* publication date; `editionDate` is the edition's.

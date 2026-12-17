@@ -9,6 +9,8 @@ export interface ReviewChoice {
 	cover: string;
 	genres: string[];
 	sgdbGameId?: number;
+	developer?: string;
+	publisher?: string;
 }
 
 interface CoverOption {
@@ -29,12 +31,14 @@ export class ReviewModal extends Modal {
 	private genres: Set<string>;
 	private sgdbGame: SgdbGame | null = null;
 	private coverGrid!: HTMLElement;
+	private developers = new Set<string>();
+	private publishers = new Set<string>();
 	private matchEl!: HTMLElement;
 
 	constructor(
 		private plugin: MediaClipperPlugin,
 		private data: MediaData,
-		private opts: { coverPicker: boolean; genrePicker: GenrePicker },
+		private opts: { coverPicker: boolean; genrePicker: GenrePicker; companyPicker?: boolean },
 	) {
 		super(plugin.app);
 		this.cover = data.cover;
@@ -56,6 +60,10 @@ export class ReviewModal extends Modal {
 		contentEl.createDiv({ cls: "mc-meta", text: MEDIA_LABELS[d.mediaType] });
 
 		if (this.opts.coverPicker) this.buildCoverSection(contentEl);
+		if (this.opts.companyPicker) {
+			this.buildPicker(contentEl, "Developer", (this.data.developers as string[]) ?? [], this.developers);
+			this.buildPicker(contentEl, "Publisher", (this.data.publishers as string[]) ?? [], this.publishers);
+		}
 		if (this.opts.genrePicker !== "off") this.buildGenreSection(contentEl);
 
 		new Setting(contentEl)
@@ -75,7 +83,15 @@ export class ReviewModal extends Modal {
 
 	private finish() {
 		this.done = true;
-		this.resolve({ cover: this.cover, genres: [...this.genres], sgdbGameId: this.sgdbGame?.id });
+		const ordered = (all: unknown, picked: Set<string>) => ((all as string[]) ?? []).filter((x) => picked.has(x)).join(", ");
+		this.resolve({
+			cover: this.cover,
+			genres: [...this.genres],
+			sgdbGameId: this.sgdbGame?.id,
+			...(this.opts.companyPicker
+				? { developer: ordered(this.data.developers, this.developers), publisher: ordered(this.data.publishers, this.publishers) }
+				: {}),
+		});
 		this.close();
 	}
 
@@ -165,6 +181,25 @@ export class ReviewModal extends Modal {
 				tile.addClass("is-selected");
 			});
 			tiles.push(tile);
+		}
+	}
+
+	// ---------- developer / publisher
+
+	/** Chips for a list of companies; the first is ticked to start with. */
+	private buildPicker(el: HTMLElement, label: string, all: string[], picked: Set<string>) {
+		if (!all.length) return;
+		picked.add(all[0]);
+		el.createEl("h4", { text: label });
+		const chipsEl = el.createDiv("mc-chips");
+		for (const name of all) {
+			const chip = chipsEl.createEl("button", { cls: "mc-chip", text: name });
+			chip.toggleClass("is-active", picked.has(name));
+			chip.addEventListener("click", () => {
+				if (picked.has(name)) picked.delete(name);
+				else picked.add(name);
+				chip.toggleClass("is-active", picked.has(name));
+			});
 		}
 	}
 

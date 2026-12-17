@@ -117,8 +117,8 @@ tags: [review, myGaming]
 mediaStatus: [waiting]
 cover: {{cover}}
 genre: {{genres}}
-developer: {{developers|join:", "}}
-publisher: {{publishers|join:", "}}
+developer: {{developer}}
+publisher: {{publisher}}
 releaseDate: {{releaseDate}}
 source: {{url}}
 publish_date: {{year}}

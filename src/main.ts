@@ -1,4 +1,5 @@
-import { Plugin, TFile } from "obsidian";
+import { Plugin, TFile, TFolder } from "obsidian";
+import { BulkUpdateModal } from "./ui/BulkUpdateModal";
 import { updateActiveNote } from "./update";
 import { createNoteFor } from "./creator";
 import { AnilistProvider } from "./providers/anilist";
@@ -54,8 +55,22 @@ export default class MediaClipperPlugin extends Plugin {
 				return true;
 			},
 		});
+		this.addCommand({
+			id: "bulk-update-metadata",
+			name: "Bulk update metadata…",
+			callback: () => new BulkUpdateModal(this).open(),
+		});
 		this.registerEvent(
 			this.app.workspace.on("file-menu", (menu, file) => {
+				if (file instanceof TFolder) {
+					menu.addItem((i) =>
+						i
+							.setTitle("Bulk update media metadata")
+							.setIcon("refresh-cw")
+							.onClick(() => new BulkUpdateModal(this, file.path).open()),
+					);
+					return;
+				}
 				if (!(file instanceof TFile) || file.extension !== "md") return;
 				const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
 				if (!fm?.[this.settings.sourceProperty]) return;
@@ -89,7 +104,9 @@ export default class MediaClipperPlugin extends Plugin {
 	}
 
 	async loadSettings() {
-		this.settings = mergeSettings(await this.loadData());
+		const saved = await this.loadData();
+		this.settings = mergeSettings(saved);
+		if (saved && saved.settingsVersion !== this.settings.settingsVersion) await this.saveSettings();
 	}
 
 	async saveSettings() {

@@ -5,6 +5,7 @@ import { DEFAULT_TEMPLATES } from "../src/template/defaults";
 import { renderProps } from "../src/template/note";
 import { processGenres } from "../src/genres";
 import { diffProps } from "../src/diff";
+import { mergeSettings } from "../src/settings";
 
 let passed = 0;
 function t(name: string, fn: () => void) {
@@ -137,6 +138,12 @@ source: {{url}}`,
 	assert.equal(byKey.PublicationStatus.kind, "change");
 	assert.equal(byKey.PublicationStatus.checked, false);
 	assert.deepEqual(byKey.genre.newValue, ["drama", "Romance"]);
+});
+
+t("settings upgrade adds IGDB renames once, keeps user lines", () => {
+	const s = mergeSettings({ genreMap: "Science Fiction: Sci-Fi\nPlatform: Platform Game" } as any);
+	assert.equal(s.genreMap, "Science Fiction: Sci-Fi\nPlatform: Platform Game\nRole-playing (RPG): RPG\nTurn-based strategy (TBS): Turn Based");
+	assert.equal(mergeSettings(s).genreMap, s.genreMap);
 });
 
 console.log(`✓ ${passed} unit tests passed`);

@@ -4,6 +4,12 @@ import { TitleLanguage } from "./providers/anilist";
 
 export type GenrePicker = "off" | "all" | "none";
 export type CoverMode = "link" | "download";
+/** How games' developer/publisher lists become {{developer}} / {{publisher}}. */
+export type CompanyMode = "first" | "pick" | "all";
+
+/** Renames added in settings version 2 (IGDB genre names). */
+export const IGDB_GENRE_RENAMES = ["Role-playing (RPG): RPG", "Platform: Platformer", "Turn-based strategy (TBS): Turn Based"];
+export const SETTINGS_VERSION = 2;
 
 export interface TypeSettings {
 	enabled: boolean;
@@ -38,6 +44,8 @@ export interface MediaClipperSettings {
 	sgdbDimensions: string;
 	sgdbNsfw: boolean;
 
+	settingsVersion: number;
+	companyMode: CompanyMode;
 	splitTmdbGenres: boolean;
 	genreMap: string;
 	/** Frontmatter property holding the source URL, used by "Update metadata". */
@@ -76,8 +84,10 @@ export const DEFAULT_SETTINGS: MediaClipperSettings = {
 	sgdbDimensions: "600x900",
 	sgdbNsfw: false,
 
+	settingsVersion: SETTINGS_VERSION,
+	companyMode: "first",
 	splitTmdbGenres: true,
-	genreMap: "Science Fiction: Sci-Fi",
+	genreMap: ["Science Fiction: Sci-Fi", ...IGDB_GENRE_RENAMES].join("\n"),
 	sourceProperty: "source",
 
 	lastFilter: "all",
@@ -89,5 +99,12 @@ export function mergeSettings(saved: Partial<MediaClipperSettings> | null): Medi
 	for (const t of Object.keys(DEFAULT_SETTINGS.types) as MediaType[]) {
 		s.types[t] = { ...DEFAULT_SETTINGS.types[t], ...(saved?.types?.[t] ?? {}) };
 	}
+	// Upgrades for people who already have saved settings.
+	if (saved && (saved.settingsVersion ?? 1) < 2) {
+		const have = new Set(s.genreMap.split("\n").map((l) => l.split(":")[0].trim().toLowerCase()));
+		const add = IGDB_GENRE_RENAMES.filter((l) => !have.has(l.split(":")[0].trim().toLowerCase()));
+		if (add.length) s.genreMap = [s.genreMap.trimEnd(), ...add].filter(Boolean).join("\n");
+	}
+	s.settingsVersion = SETTINGS_VERSION;
 	return s;
 }

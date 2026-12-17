@@ -51,6 +51,13 @@ export function prepareData(plugin: MediaClipperPlugin, data: MediaData): MediaD
 	data.genres = processGenres(data.genres, data.provider, { splitTmdb: s.splitTmdbGenres, map: s.genreMap });
 	data.allGenres = [...data.genres];
 	if (s.types[data.mediaType].genrePicker === "none") data.genres = [];
+	if (data.mediaType === "game") {
+		const devs = (data.developers as string[]) ?? [];
+		const pubs = (data.publishers as string[]) ?? [];
+		// "pick" starts from the first entry; the review step lets you change it.
+		data.developer = s.companyMode === "all" ? devs.join(", ") : devs[0] ?? "";
+		data.publisher = s.companyMode === "all" ? pubs.join(", ") : pubs[0] ?? "";
+	}
 	return data;
 }
 
@@ -84,15 +91,22 @@ export async function createNoteFor(plugin: MediaClipperPlugin, result: SearchRe
 	const typeSettings = plugin.settings.types[type];
 
 	const wantCoverPicker = type === "game" && plugin.sgdb.ready();
-	if (wantCoverPicker || typeSettings.genrePicker !== "off") {
+	const companyPicker =
+		type === "game" &&
+		plugin.settings.companyMode === "pick" &&
+		(((data.developers as string[]) ?? []).length > 1 || ((data.publishers as string[]) ?? []).length > 1);
+	if (wantCoverPicker || companyPicker || typeSettings.genrePicker !== "off") {
 		const choice = await new ReviewModal(plugin, data, {
 			coverPicker: wantCoverPicker,
 			genrePicker: typeSettings.genrePicker,
+			companyPicker,
 		}).choose();
 		if (!choice) return;
 		data.cover = choice.cover;
 		data.genres = choice.genres;
 		if (choice.sgdbGameId) data.sgdbId = choice.sgdbGameId;
+		if (choice.developer !== undefined) data.developer = choice.developer;
+		if (choice.publisher !== undefined) data.publisher = choice.publisher;
 	}
 
 	try {

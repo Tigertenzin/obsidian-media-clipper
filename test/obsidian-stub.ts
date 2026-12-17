@@ -34,3 +34,16 @@ export function htmlToMarkdown(html: string): string {
 		.replace(/&quot;/g, '"')
 		.replace(/&#39;/g, "'");
 }
+
+// ---- just enough of the rest of the API for bulk-scan tests (UI classes are never constructed)
+export class TAbstractFile { path = ""; name = ""; parent: TFolder | null = null; }
+export class TFile extends TAbstractFile { basename = ""; extension = "md"; }
+export class TFolder extends TAbstractFile { children: TAbstractFile[] = []; isRoot() { return this.path === "/"; } }
+export class Notice { constructor(_m?: string, _t?: number) {} hide() {} setMessage() { return this; } }
+export class Modal { constructor(public app: any) {} open() {} close() {} }
+export class Setting { constructor(_el: any) {} }
+export class PluginSettingTab { constructor(public app: any, _p: any) {} }
+export class Plugin {}
+export class AbstractInputSuggest { constructor(_a: any, _e: any) {} }
+export const setIcon = () => {};
+export const normalizePath = (p: string) => p.replace(/\/+/g, "/").replace(/^\/|\/$/g, "");

@@ -3,7 +3,7 @@ import { FolderSuggest } from "./FolderSuggest";
 import type MediaClipperPlugin from "../main";
 import { templatePath, writeDefaultTemplate } from "../creator";
 import { errMsg } from "../util";
-import { CoverMode, GenrePicker } from "../settings";
+import { CompanyMode, CoverMode, GenrePicker } from "../settings";
 import { TitleLanguage } from "../providers/anilist";
 import { MEDIA_LABELS, MEDIA_TYPES } from "../types";
 
@@ -301,6 +301,18 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 					s.igdbExcludeEditions = v;
 					await save();
 				}),
+			);
+		new Setting(containerEl)
+			.setName("Game developer & publisher")
+			.setDesc("IGDB often lists several studios. Sets {{developer}} and {{publisher}}; the full lists are always in {{developers}} / {{publishers}}.")
+			.addDropdown((d) =>
+				d
+					.addOptions({ first: "First in list", pick: "Choose from list when creating", all: "Full list, comma-separated" })
+					.setValue(s.companyMode)
+					.onChange(async (v) => {
+						s.companyMode = v as CompanyMode;
+						await save();
+					}),
 			);
 		new Setting(containerEl)
 			.setName("SteamGridDB cover sizes")

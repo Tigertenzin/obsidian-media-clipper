@@ -3,7 +3,7 @@ import type MediaClipperPlugin from "./main";
 import { buildScope, loadTemplate, prepareData } from "./creator";
 import { diffProps, PropChange } from "./diff";
 import { renderProps, splitFrontmatter } from "./template/note";
-import { MediaData, SearchResult } from "./types";
+import { MediaData, MediaType, SearchResult } from "./types";
 import { UpdateModal } from "./ui/UpdateModal";
 import { SearchModal } from "./ui/SearchModal";
 import { errMsg } from "./util";
@@ -42,6 +42,38 @@ export async function updateActiveNote(plugin: MediaClipperPlugin): Promise<void
 	}).open();
 }
 
+/** Games: look up a SteamGridDB cover, but only when the note has none. */
+export async function addGameCover(plugin: MediaClipperPlugin, data: MediaData, fm: Record<string, unknown>): Promise<void> {
+	if (data.mediaType !== "game" || fm.cover || !plugin.sgdb.ready()) return;
+	try {
+		const g = await plugin.sgdb.match(data.title, (data.steamAppId as string) || undefined);
+		const grids = g ? await plugin.sgdb.grids(g.id) : [];
+		if (grids[0]) data.cover = grids[0].url;
+	} catch (e) {
+		console.warn("[media-clipper] SteamGridDB lookup failed", e);
+	}
+}
+
+/** Template frontmatter for a type (read once per bulk run when a cache is passed). */
+export async function templateFrontmatter(plugin: MediaClipperPlugin, type: MediaType, cache?: Map<MediaType, string>): Promise<string> {
+	const hit = cache?.get(type);
+	if (hit !== undefined) return hit;
+	const fm = splitFrontmatter(await loadTemplate(plugin, type)).fm ?? "";
+	cache?.set(type, fm);
+	return fm;
+}
+
+/** Differences between an item's fresh metadata and a note's frontmatter. `data` must already be prepared. */
+export function changesFor(plugin: MediaClipperPlugin, fm: Record<string, unknown>, data: MediaData, templateFm: string): PropChange[] {
+	data.coverUrl = data.cover;
+	const rendered = renderProps(templateFm, buildScope(data));
+	const sourceKey = plugin.settings.sourceProperty;
+	const changes = diffProps(rendered, fm, { skip: [sourceKey], onlyIfEmpty: ["cover"] });
+	// A note found by searching gets its source link too.
+	if (!fm[sourceKey]) changes.unshift({ key: sourceKey, kind: "add", oldValue: undefined, newValue: data.url, checked: true });
+	return changes;
+}
+
 /** Fetches the item, renders the type's template, and offers the differences. */
 export async function computeChanges(
 	plugin: MediaClipperPlugin,
@@ -51,26 +83,8 @@ export async function computeChanges(
 	const raw = await plugin.providers[result.provider].details(result);
 	const fm = plugin.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
 	const data = prepareData(plugin, raw);
-
-	// Games: look up a SteamGridDB cover only if the note has none.
-	if (data.mediaType === "game" && !fm.cover && plugin.sgdb.ready()) {
-		try {
-			const g = await plugin.sgdb.match(data.title, (data.steamAppId as string) || undefined);
-			const grids = g ? await plugin.sgdb.grids(g.id) : [];
-			if (grids[0]) data.cover = grids[0].url;
-		} catch (e) {
-			console.warn("[media-clipper] SteamGridDB lookup failed", e);
-		}
-	}
-	data.coverUrl = data.cover;
-
-	const template = await loadTemplate(plugin, data.mediaType);
-	const { fm: templateFm } = splitFrontmatter(template);
-	const rendered = renderProps(templateFm ?? "", buildScope(data));
-	const sourceKey = plugin.settings.sourceProperty;
-	const changes = diffProps(rendered, fm, { skip: [sourceKey], onlyIfEmpty: ["cover"] });
-	// A note found by searching gets its source link too.
-	if (!fm[sourceKey]) changes.unshift({ key: sourceKey, kind: "add", oldValue: undefined, newValue: data.url, checked: true });
+	await addGameCover(plugin, data, fm);
+	const changes = changesFor(plugin, fm, data, await templateFrontmatter(plugin, data.mediaType));
 	return { data, changes };
 }
 

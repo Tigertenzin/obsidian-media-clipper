@@ -45,9 +45,7 @@ query ($search: String, $type: MediaType, $isAdult: Boolean) {
   }
 }`;
 
-const DETAILS_QUERY = `
-query ($id: Int) {
-  Media(id: $id) {
+const MEDIA_FIELDS = `
     id idMal type format status(version: 2) countryOfOrigin source(version: 3) isAdult siteUrl
     description(asHtml: true)
     title { romaji english native }
@@ -60,9 +58,12 @@ query ($id: Int) {
     bannerImage
     tags { name rank isMediaSpoiler isGeneralSpoiler }
     studios(isMain: true) { nodes { name } }
-    staff(perPage: 25, sort: RELEVANCE) { edges { role node { name { full } } } }
-  }
-}`;
+    staff(perPage: 10, sort: RELEVANCE) { edges { role node { name { full } } } }`;
+
+const DETAILS_QUERY = `query ($id: Int) { Media(id: $id) { ${MEDIA_FIELDS} } }`;
+const MANY_QUERY = `query ($ids: [Int], $perPage: Int) { Page(perPage: $perPage) { media(id_in: $ids) { ${MEDIA_FIELDS} } } }`;
+/** AniList limits query complexity, so batches stay modest. */
+const BATCH = 25;
 
 export class AnilistProvider implements Provider {
 	id = "anilist" as const;
@@ -127,6 +128,22 @@ export class AnilistProvider implements Provider {
 
 	async details(r: SearchResult): Promise<MediaData> {
 		const { Media: m } = await this.gql(DETAILS_QUERY, { id: Number(r.id) });
+		return this.toData(m);
+	}
+
+	/** Many entries at once (used by bulk update). Keyed by AniList id. */
+	async detailsMany(results: SearchResult[]): Promise<Map<string, MediaData>> {
+		const out = new Map<string, MediaData>();
+		const ids = [...new Set(results.map((r) => Number(r.id)))];
+		for (let i = 0; i < ids.length; i += BATCH) {
+			const chunk = ids.slice(i, i + BATCH);
+			const data = await this.gql(MANY_QUERY, { ids: chunk, perPage: BATCH });
+			for (const m of data.Page.media ?? []) out.set(String(m.id), this.toData(m));
+		}
+		return out;
+	}
+
+	private toData(m: any): MediaData {
 		const mediaType: MediaType = m.type === "ANIME" ? "anime" : "manga";
 		const staffEdges: { role: string; node: { name: { full: string } } }[] = m.staff?.edges ?? [];
 		const staffWith = (re: RegExp) => [...new Set(staffEdges.filter((e) => re.test(e.role)).map((e) => e.node.name.full))];
