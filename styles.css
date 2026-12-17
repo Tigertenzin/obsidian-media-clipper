@@ -462,3 +462,35 @@
 	color: var(--text-muted);
 	overflow-wrap: anywhere;
 }
+
+/* ---------- already in vault ---------- */
+.mc-existing {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-success);
+	margin-top: 2px;
+}
+.mc-maybe-in-vault .mc-existing {
+	color: var(--text-warning);
+}
+.mc-existing-icon svg {
+	width: 13px;
+	height: 13px;
+}
+.mc-open-note {
+	font-size: var(--font-ui-smaller);
+	padding: 0 var(--size-4-2);
+	height: auto;
+	margin-left: var(--size-4-1);
+}
+.mc-in-vault .mc-title {
+	opacity: 0.85;
+}
+.mc-change-section {
+	white-space: pre-wrap;
+	max-height: 9em;
+	overflow-y: auto;
+	color: var(--text-muted);
+}

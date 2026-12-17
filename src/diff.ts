@@ -9,6 +9,8 @@ export interface PropChange {
 	newValue: unknown;
 	/** Ticked by default: adding/filling empty properties yes, overwriting your values no. */
 	checked: boolean;
+	/** Set for a body section fill (e.g. "Synopsis:") instead of a frontmatter property. */
+	section?: string;
 }
 
 export interface DiffOptions {

@@ -11,13 +11,14 @@ export const MEDIA_LABELS: Record<MediaType, string> = {
 	book: "Book",
 };
 
-export type ProviderId = "tmdb" | "anilist" | "igdb" | "goodreads";
+export type ProviderId = "tmdb" | "anilist" | "igdb" | "goodreads" | "openlibrary";
 
 export const PROVIDER_NAMES: Record<ProviderId, string> = {
 	tmdb: "TMDB",
 	anilist: "AniList",
 	igdb: "IGDB",
 	goodreads: "Goodreads",
+	openlibrary: "Open Library",
 };
 
 /** One row in the search results list. */
@@ -35,6 +36,8 @@ export interface SearchResult {
 	altTitles?: string[];
 	/** Author / creator, when the search returns one. */
 	creator?: string;
+	/** Raw search data a provider can fall back on if the details page can't be loaded. */
+	extra?: any;
 }
 
 /**

@@ -7,6 +7,7 @@ import { processGenres } from "../src/genres";
 import { diffProps } from "../src/diff";
 import { mergeSettings } from "../src/settings";
 import { matchTests } from "./match";
+import { sectionTests } from "./sections";
 
 let passed = 0;
 function t(name: string, fn: () => void) {
@@ -148,5 +149,6 @@ t("settings upgrade adds IGDB renames once, keeps user lines", () => {
 });
 
 matchTests(t);
+sectionTests(t);
 
 console.log(`✓ ${passed} unit tests passed`);

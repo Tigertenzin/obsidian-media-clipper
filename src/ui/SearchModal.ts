@@ -1,4 +1,5 @@
-import { Modal, setIcon } from "obsidian";
+import { Modal, setIcon, TFile } from "obsidian";
+import { ExistingNote, VaultIndex } from "../vaultIndex";
 import type MediaClipperPlugin from "../main";
 import { MEDIA_LABELS, MediaType, PROVIDER_NAMES, SearchResult } from "../types";
 import { errMsg } from "../util";
@@ -29,12 +30,15 @@ export class SearchModal extends Modal {
 	private timer: number | null = null;
 	private searchId = 0;
 	private lastQuery = "";
+	private index: VaultIndex | null = null;
+	private existing: (ExistingNote | null)[] = [];
 
 	constructor(
 		private plugin: MediaClipperPlugin,
 		private filter: Filter,
 		private onPick: (r: SearchResult) => void,
-		private opts: { initialQuery?: string; title?: string } = {},
+		/** openExisting: picking a result that already has a linked note opens that note (new-note mode). */
+		private opts: { initialQuery?: string; title?: string; openExisting?: boolean } = {},
 	) {
 		super(plugin.app);
 		if (filter !== "all" && !plugin.settings.types[filter].enabled) this.filter = "all";
@@ -123,8 +127,18 @@ export class SearchModal extends Modal {
 	}
 
 	private pick(r: SearchResult) {
+		const ex = this.existing[this.results.indexOf(r)];
+		if (this.opts.openExisting && ex?.how === "link") {
+			this.openNote(ex.file);
+			return;
+		}
 		this.close();
 		this.onPick(r);
+	}
+
+	private openNote(file: TFile) {
+		this.close();
+		void this.plugin.app.workspace.getLeaf(false).openFile(file);
 	}
 
 	private select(i: number) {
@@ -182,6 +196,16 @@ export class SearchModal extends Modal {
 					return await p.search(query, types);
 				} catch (e) {
 					console.error(`[media-clipper] ${p.id} search failed`, e);
+					if (p.id === "goodreads") {
+						// Backup: Open Library, enough to create the note now and switch it to Goodreads later.
+						try {
+							const backup = await this.plugin.providers.openlibrary.search(query, types);
+							errors.push("Goodreads is blocking requests right now, so these are Open Library results (basic info). Run \"Update metadata\" on the note later to switch it to Goodreads.");
+							return backup;
+						} catch (e2) {
+							console.error("[media-clipper] Open Library search failed", e2);
+						}
+					}
 					errors.push(`${PROVIDER_NAMES[p.id]}: ${errMsg(e)}`);
 					return [] as SearchResult[];
 				}
@@ -196,6 +220,8 @@ export class SearchModal extends Modal {
 
 	private showResults(results: SearchResult[], errors: string[]) {
 		this.results = results;
+		this.index ??= new VaultIndex(this.plugin);
+		this.existing = results.map((r) => this.index!.find(r));
 		this.rows = [];
 		this.selected = 0;
 		this.listEl.empty();
@@ -228,6 +254,18 @@ export class SearchModal extends Modal {
 			badge.createSpan({ text: MEDIA_LABELS[r.mediaType] });
 			meta.createSpan({ cls: "mc-provider", text: PROVIDER_NAMES[r.provider] });
 			if (r.subtitle) info.createDiv({ cls: "mc-subtitle", text: r.subtitle });
+			const ex = this.existing[i];
+			if (ex) {
+				row.addClass(ex.how === "link" ? "mc-in-vault" : "mc-maybe-in-vault");
+				const line = info.createDiv("mc-existing");
+				setIcon(line.createSpan("mc-existing-icon"), ex.how === "link" ? "check-circle" : "help-circle");
+				line.createSpan({ text: `${ex.how === "link" ? "In your vault" : "Maybe in your vault"}: ${ex.file.basename}` });
+				const open = line.createEl("button", { cls: "mc-open-note", text: "Open note" });
+				open.addEventListener("click", (e) => {
+					e.stopPropagation();
+					this.openNote(ex.file);
+				});
+			}
 
 			row.addEventListener("mousemove", () => {
 				if (this.selected !== i) this.select(i);

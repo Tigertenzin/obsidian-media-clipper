@@ -378,6 +378,7 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 			["IGDB", async () => (await p.providers.igdb.search("Hades", ["game"])).length],
 			["SteamGridDB", async () => (await p.sgdb.search("Hades")).length],
 			["Goodreads", async () => (await p.providers.goodreads.search("Project Hail Mary", ["book"])).length],
+			["Open Library (backup)", async () => (await p.providers.openlibrary.search("Project Hail Mary", ["book"])).length],
 		];
 		const lines: string[] = [];
 		for (const [name, run] of checks) {

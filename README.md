@@ -9,7 +9,10 @@ An Obsidian plugin that creates notes for movies, TV series, anime, manga, video
 | Video games | [IGDB](https://www.igdb.com), covers from [SteamGridDB](https://www.steamgriddb.com) | Yes, Twitch app + SteamGridDB key (both free) |
 | Books | [Goodreads](https://www.goodreads.com) | No |
 
-Goodreads has no public API, so the plugin reads the data each book page already includes. If Goodreads changes its site, that part may break until it's updated.
+Goodreads has no public API, so the plugin reads the data each book page already includes. If Goodreads changes its site, that part may break until it's updated. When Goodreads blocks requests there are two fallbacks:
+
+- **Book page blocked, search still working:** the note is created from the search result (title, author, pages, cover, short description) with its Goodreads link. Run *Update metadata* on it later to fill in the rest.
+- **Search blocked too:** [Open Library](https://openlibrary.org) is searched instead. The note gets basic info and an Open Library link. *Update metadata* or *Bulk match by search* then matches it to Goodreads and replaces the link.
 
 ## Install (BRAT)
 
@@ -22,6 +25,9 @@ Goodreads has no public API, so the plugin reads the data each book page already
 - Ribbon icon (clapperboard) or the command **Media Clipper: New media note (search all)**. There's also one command per media type.
 - Type to search, or paste a TMDB / AniList / IGDB / Goodreads link.
 - **Tab / Shift+Tab** switches the media-type filter, **↑/↓** moves, **Enter** picks.
+- **Already in your vault:** results you already have a note for are marked, with an **Open note** button.
+  - "In your vault": a note's `source` links to that exact entry. Picking the result opens that note.
+  - "Maybe in your vault": a note of the same type has the same name but no matching link.
 - Games: the plugin matches a SteamGridDB entry (by Steam app ID when IGDB has one, otherwise by name) and lets you pick a cover. You can also search SteamGridDB for a different match.
 - Genre picker (optional, per media type): tick the genres you want before the note is written. It's on for books by default, with nothing ticked.
 
@@ -39,7 +45,9 @@ The window always opens, even when nothing differs. It shows:
 - every property that's already the same;
 - a **Wrong match? Search…** button.
 
-Fixed template values like `mediaStatus: [waiting]` are never compared, `cover` is only filled when empty, and the note body isn't touched.
+Fixed template values like `mediaStatus: [waiting]` are never compared, and `cover` is only filled when empty.
+
+**Empty sections are filled too.** A template section that uses a variable, like `## Synopsis:` with `{{description}}`, is offered when the same heading in your note is empty. A section with nothing but a link counts as empty. Headings match without caring about a trailing colon. Sections with text in them, and the rest of the note, are never touched. This works in both the single-note and the bulk update.
 
 ### Bulk update (notes with a source link)
 

@@ -5,6 +5,7 @@ import { diffProps, PropChange } from "./diff";
 import { renderProps, splitFrontmatter } from "./template/note";
 import { MediaData, MediaType, SearchResult } from "./types";
 import { inferType, knownLink, nameHints, parseTagMap } from "./match";
+import { applySectionFill, sectionFills } from "./sections";
 import type { IgdbProvider } from "./providers/igdb";
 import { UpdateModal } from "./ui/UpdateModal";
 import { SearchModal } from "./ui/SearchModal";
@@ -13,6 +14,8 @@ import { errMsg } from "./util";
 /** Finds which provider a source URL belongs to. */
 export function resultFromUrl(plugin: MediaClipperPlugin, url: string): SearchResult | null {
 	for (const p of Object.values(plugin.providers)) {
+		// Open Library is only a stand-in: notes linking there get matched to Goodreads.
+		if (p.id === "openlibrary") continue;
 		const r = p.fromUrl?.(url);
 		if (r) return r;
 	}
@@ -76,24 +79,24 @@ export async function addGameCover(plugin: MediaClipperPlugin, data: MediaData, 
 	}
 }
 
-/** Template frontmatter for a type (read once per bulk run when a cache is passed). */
-export async function templateFrontmatter(plugin: MediaClipperPlugin, type: MediaType, cache?: Map<MediaType, string>): Promise<string> {
+/** The template for a type (read once per bulk run when a cache is passed). */
+export async function templateText(plugin: MediaClipperPlugin, type: MediaType, cache?: Map<MediaType, string>): Promise<string> {
 	const hit = cache?.get(type);
 	if (hit !== undefined) return hit;
-	const fm = splitFrontmatter(await loadTemplate(plugin, type)).fm ?? "";
-	cache?.set(type, fm);
-	return fm;
+	const text = await loadTemplate(plugin, type);
+	cache?.set(type, text);
+	return text;
 }
 
-/** Differences between an item's fresh metadata and a note's frontmatter. `data` must already be prepared. */
+/** Differences between an item's fresh metadata and a note. `data` must already be prepared. */
 export function changesFor(
 	plugin: MediaClipperPlugin,
 	fm: Record<string, unknown>,
 	data: MediaData,
-	templateFm: string,
-	opts: { replaceSource?: boolean } = {},
+	template: string,
+	opts: { replaceSource?: boolean; noteText?: string } = {},
 ): PropChange[] {
-	return compareNote(plugin, fm, data, templateFm, opts).changes;
+	return compareNote(plugin, fm, data, template, opts).changes;
 }
 
 export interface Unchanged {
@@ -106,11 +109,12 @@ export function compareNote(
 	plugin: MediaClipperPlugin,
 	fm: Record<string, unknown>,
 	data: MediaData,
-	templateFm: string,
-	opts: { replaceSource?: boolean } = {},
+	template: string,
+	opts: { replaceSource?: boolean; noteText?: string } = {},
 ): { changes: PropChange[]; unchanged: Unchanged[] } {
 	data.coverUrl = data.cover;
-	const rendered = renderProps(templateFm, buildScope(data));
+	const scope = buildScope(data);
+	const rendered = renderProps(splitFrontmatter(template).fm ?? "", scope);
 	const sourceKey = plugin.settings.sourceProperty;
 	const changes = diffProps(rendered, fm, { skip: [sourceKey], onlyIfEmpty: ["cover"] });
 	const src = typeof fm[sourceKey] === "string" ? (fm[sourceKey] as string).trim() : fm[sourceKey];
@@ -123,6 +127,13 @@ export function compareNote(
 		.filter((p) => p.isMetadata && p.key && p.key !== sourceKey && !changed.has(p.key) && !(p.value == null || p.value === "" || (Array.isArray(p.value) && !p.value.length)))
 		.map((p) => ({ key: p.key, value: fm[p.key] ?? p.value }));
 	if (src && !changed.has(sourceKey)) unchanged.unshift({ key: sourceKey, value: src });
+
+	// Empty body sections (e.g. "## Synopsis:") that the template fills from a variable.
+	if (opts.noteText !== undefined) {
+		for (const f of sectionFills(opts.noteText, template, scope)) {
+			changes.push({ key: `## ${f.heading}`, kind: "fill", oldValue: "", newValue: f.content, checked: true, section: f.heading });
+		}
+	}
 	return { changes, unchanged };
 }
 
@@ -137,7 +148,8 @@ export async function computeChanges(
 	const fm = plugin.app.metadataCache.getFileCache(file)?.frontmatter ?? {};
 	const data = prepareData(plugin, raw);
 	await addGameCover(plugin, data, fm);
-	return { data, ...compareNote(plugin, fm, data, await templateFrontmatter(plugin, data.mediaType), opts) };
+	const noteText = await plugin.app.vault.read(file);
+	return { data, ...compareNote(plugin, fm, data, await templateText(plugin, data.mediaType), { ...opts, noteText }) };
 }
 
 /** Returns false if the item couldn't be loaded. Always shows the comparison, even when nothing differs. */
@@ -169,8 +181,18 @@ export async function updateFromResult(
 	return true;
 }
 
+/** Writes frontmatter changes, then section fills (each only if that section is still empty). */
 export async function applyChanges(plugin: MediaClipperPlugin, file: TFile, changes: PropChange[]): Promise<void> {
-	await plugin.app.fileManager.processFrontMatter(file, (fm) => {
-		for (const c of changes) fm[c.key] = c.newValue;
-	});
+	const props = changes.filter((c) => !c.section);
+	const sections = changes.filter((c) => c.section);
+	if (props.length) {
+		await plugin.app.fileManager.processFrontMatter(file, (fm) => {
+			for (const c of props) fm[c.key] = c.newValue;
+		});
+	}
+	if (sections.length) {
+		await plugin.app.vault.process(file, (text) =>
+			sections.reduce((t, c) => applySectionFill(t, { heading: c.section as string, content: String(c.newValue) }), text),
+		);
+	}
 }

@@ -27,7 +27,10 @@ export class GoodreadsProvider implements Provider {
 	async search(query: string, types: MediaType[]): Promise<SearchResult[]> {
 		if (!types.includes("book")) return [];
 		const url = `${BASE}/book/auto_complete?format=json&q=${encodeURIComponent(query)}`;
-		const rows: any[] = (await http({ url, headers: { Accept: "application/json" } })).json ?? [];
+		const res = await http({ url, headers: { Accept: "application/json" } });
+		// Bot protection answers with an empty 202 instead of results.
+		if (res.status === 202 || !res.text.trim()) throw new GoodreadsBlocked();
+		const rows: any[] = res.json ?? [];
 		return rows.map((b) => ({
 			provider: "goodreads",
 			mediaType: "book",
@@ -40,6 +43,7 @@ export class GoodreadsProvider implements Provider {
 			url: BASE + b.bookUrl,
 			creator: b.author?.name,
 			altTitles: [b.title].filter(Boolean),
+			extra: b,
 		}));
 	}
 
@@ -49,12 +53,49 @@ export class GoodreadsProvider implements Provider {
 		const paths = [`${BASE}/en/book/show/${r.id}`, `${BASE}/book/show/${r.id}`];
 		for (let i = 0; i < paths.length * 2; i++) {
 			const url = paths[i % paths.length];
-			const res = await http({ url, headers: { Accept: "text/html" } });
-			if (res.status === 200 && res.text.includes("<script")) return parseBookPage(res.text, r.id, `${BASE}/book/show/${r.id}`);
+			let res: { status: number; text: string } | null = null;
+			try {
+				res = await http({ url, headers: { Accept: "text/html" } });
+			} catch (e) {
+				console.warn("[media-clipper] Goodreads page request failed", e);
+			}
+			if (res?.status === 200 && res.text.includes("<script")) return parseBookPage(res.text, r.id, `${BASE}/book/show/${r.id}`);
 			await new Promise((ok) => setTimeout(ok, 1500 * (i + 1)));
 		}
-		throw new Error("Goodreads is blocking automated requests right now. Try again in a few minutes.");
+		// The book page is blocked, but a search result has enough to start a note.
+		if (r.extra) return basicFromSearch(r);
+		throw new GoodreadsBlocked();
 	}
+}
+
+export class GoodreadsBlocked extends Error {
+	constructor() {
+		super("Goodreads is blocking automated requests right now. Try again in a few minutes.");
+	}
+}
+
+/** Basic book info from the search (autocomplete) result, for when the book page is blocked. */
+export function basicFromSearch(r: SearchResult): MediaData {
+	const b = r.extra ?? {};
+	const image = String(b.imageUrl ?? "").replace(/\._[A-Z]{2}\d+_(?=\.\w+$)/, "");
+	return {
+		mediaType: "book",
+		provider: "goodreads",
+		id: String(b.bookId ?? r.id),
+		title: b.bookTitleBare ?? r.title,
+		titleComplete: b.title ?? r.title,
+		url: b.bookUrl ? BASE + b.bookUrl : `${BASE}/book/show/${r.id}`,
+		cover: image,
+		genres: [],
+		description: htmlToMd(b.description?.html ?? ""),
+		author: b.author?.name ?? "",
+		authors: b.author?.name ? [b.author.name] : [],
+		pages: b.numPages ?? null,
+		year: "",
+		goodreadsRating: b.avgRating ? Number(b.avgRating) : null,
+		ratingsCount: b.ratingsCount ?? null,
+		partial: true,
+	};
 }
 
 export function parseBookPage(html: string, id: string, url: string): MediaData {

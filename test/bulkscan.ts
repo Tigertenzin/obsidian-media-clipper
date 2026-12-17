@@ -45,7 +45,8 @@ const app: any = {
 		getAbstractFileByPath: (p: string) => {
 			try { const f = new TFile(); f.path = p; readFileSync(join(vault, p)); return f; } catch { return null; }
 		},
-		read: (f: TFile) => readFileSync(join(vault, f.path), "utf8"),
+		read: async (f: TFile) => readFileSync(join(vault, f.path), "utf8"),
+		cachedRead: async (f: TFile) => readFileSync(join(vault, f.path), "utf8"),
 		create: async () => { throw new Error("read-only test"); },
 		createFolder: async () => { throw new Error("read-only test"); },
 	},

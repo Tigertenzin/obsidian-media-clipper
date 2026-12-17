@@ -5,6 +5,7 @@ import { updateActiveNote } from "./update";
 import { createNoteFor } from "./creator";
 import { AnilistProvider } from "./providers/anilist";
 import { GoodreadsProvider } from "./providers/goodreads";
+import { OpenLibraryProvider } from "./providers/openlibrary";
 import { IgdbProvider } from "./providers/igdb";
 import { SteamGridDb } from "./providers/steamgriddb";
 import { TmdbProvider } from "./providers/tmdb";
@@ -38,6 +39,7 @@ export default class MediaClipperPlugin extends Plugin {
 				},
 			),
 			goodreads: new GoodreadsProvider(),
+			openlibrary: new OpenLibraryProvider(),
 		};
 		this.sgdb = new SteamGridDb(() => ({ apiKey: s().sgdbApiKey, dimensions: s().sgdbDimensions, nsfw: s().sgdbNsfw }));
 
@@ -101,7 +103,7 @@ export default class MediaClipperPlugin extends Plugin {
 	}
 
 	openSearch(filter?: MediaType | "all") {
-		new SearchModal(this, filter ?? this.settings.lastFilter, (r) => void createNoteFor(this, r)).open();
+		new SearchModal(this, filter ?? this.settings.lastFilter, (r) => void createNoteFor(this, r), { openExisting: true }).open();
 	}
 
 	/** Providers that serve the given types, in display order. */

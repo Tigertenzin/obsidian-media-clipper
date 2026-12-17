@@ -7,6 +7,7 @@ import { renderNote } from "./template/note";
 import { MEDIA_LABELS, MediaData, MediaType, SearchResult } from "./types";
 import { errMsg, safeFileName } from "./util";
 import { processGenres } from "./genres";
+import { VaultIndex } from "./vaultIndex";
 import { ReviewModal } from "./ui/ReviewModal";
 
 export function templatePath(plugin: MediaClipperPlugin, type: MediaType): string {
@@ -73,6 +74,13 @@ export function buildScope(data: MediaData): Record<string, unknown> {
 
 /** Fetch details → (games: find SteamGridDB covers) → optional review step → write the note. */
 export async function createNoteFor(plugin: MediaClipperPlugin, result: SearchResult): Promise<void> {
+	// Already have a note linked to this entry (e.g. picked from a pasted link)? Open it.
+	const existing = new VaultIndex(plugin).find(result);
+	if (existing?.how === "link") {
+		new Notice(`You already have a note for this: "${existing.file.basename}".`);
+		await plugin.app.workspace.getLeaf(false).openFile(existing.file);
+		return;
+	}
 	const provider = plugin.providers[result.provider];
 	const notice = new Notice(`Fetching ${result.title}…`, 0);
 	let data: MediaData;
@@ -109,6 +117,14 @@ export async function createNoteFor(plugin: MediaClipperPlugin, result: SearchRe
 		if (choice.publisher !== undefined) data.publisher = choice.publisher;
 	}
 
+	if (data.partial) {
+		new Notice(
+			data.provider === "openlibrary"
+				? "Goodreads is unavailable, so this note uses Open Library's basic info. Run \"Update metadata\" on it later to switch it to Goodreads."
+				: "Goodreads blocked the book page, so this note has basic info only. Run \"Update metadata\" on it later to fill in the rest.",
+			10000,
+		);
+	}
 	try {
 		const file = await writeNote(plugin, data);
 		if (file && plugin.settings.openAfterCreate) await plugin.app.workspace.getLeaf(false).openFile(file);

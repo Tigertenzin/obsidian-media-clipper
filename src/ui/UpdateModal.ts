@@ -73,7 +73,7 @@ export class UpdateModal extends Modal {
 				h.createSpan({ cls: "mc-change-key", text: c.key });
 				h.createSpan({ cls: "mc-change-kind", text: KIND_LABELS[c.kind] });
 				if (c.kind === "change" || c.kind === "merge") body.createDiv({ cls: "mc-change-old", text: showValue(c.oldValue) });
-				body.createDiv({ cls: "mc-change-new", text: showValue(c.newValue) });
+				body.createDiv({ cls: `mc-change-new${c.section ? " mc-change-section" : ""}`, text: c.section ? String(c.newValue) : showValue(c.newValue) });
 			}
 		} else {
 			contentEl.createDiv({ cls: "mc-update-same", text: "✓ Everything already matches the source." });

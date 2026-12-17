@@ -4,7 +4,7 @@ import { prepareData } from "./creator";
 import { PropChange } from "./diff";
 import { Confidence, CONFIDENCE_RANK, inferType, knownLink, NameHints, nameHints, parseTagList, parseTagMap, pickBest, queryVariants, ScoredMatch } from "./match";
 import { MediaData, MediaType, ProviderId, SearchResult } from "./types";
-import { addGameCover, changesFor, resultFromUrl, templateFrontmatter } from "./update";
+import { addGameCover, applyChanges, changesFor, resultFromUrl, templateText } from "./update";
 import { errMsg } from "./util";
 import type { IgdbProvider } from "./providers/igdb";
 
@@ -138,8 +138,9 @@ export async function finishItem(
 		const fm = fmOf(plugin, item.file) ?? {};
 		prepareData(plugin, data);
 		await addGameCover(plugin, data, fm);
-		const all = changesFor(plugin, fm, data, await templateFrontmatter(plugin, data.mediaType, opts.templates), {
+		const all = changesFor(plugin, fm, data, await templateText(plugin, data.mediaType, opts.templates), {
 			replaceSource: opts.replaceSource,
+			noteText: await plugin.app.vault.cachedRead(item.file),
 		});
 		const sourceKey = plugin.settings.sourceProperty;
 		item.data = data;
@@ -331,9 +332,7 @@ export async function applyBulk(
 		const it = todo[i];
 		const picked = it.changes.filter((c) => c.checked);
 		try {
-			await plugin.app.fileManager.processFrontMatter(it.file, (fm) => {
-				for (const c of picked) fm[c.key] = c.newValue;
-			});
+			await applyChanges(plugin, it.file, picked);
 			props += picked.length;
 		} catch (e) {
 			failed.push(`${it.file.path}: ${errMsg(e)}`);
