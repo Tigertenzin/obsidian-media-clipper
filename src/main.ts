@@ -1,5 +1,6 @@
 import { Plugin, TFile, TFolder } from "obsidian";
 import { BulkUpdateModal } from "./ui/BulkUpdateModal";
+import { KeyboardDebugModal } from "./ui/KeyboardDebugModal";
 import { inferType, parseTagMap } from "./match";
 import { updateActiveNote } from "./update";
 import { changeCover } from "./changeCover";
@@ -122,6 +123,11 @@ export default class MediaClipperPlugin extends Plugin {
 				}
 			}),
 		);
+		this.addCommand({
+			id: "keyboard-diagnostics",
+			name: "Debug: keyboard diagnostics (phones)",
+			callback: () => new KeyboardDebugModal(this.app).open(),
+		});
 		this.addSettingTab(new MediaClipperSettingTab(this.app, this));
 	}
 

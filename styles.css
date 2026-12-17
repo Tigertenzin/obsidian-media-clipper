@@ -546,8 +546,8 @@
 /* While the keyboard is up: pin the modal to the top and fit it into the space above the keyboard. */
 .is-mobile .modal.mc-kb-aware.mc-kb-open {
 	align-self: flex-start;
-	margin-top: calc(var(--mc-vv-top, 0px) + var(--safe-area-inset-top, 0px) + 8px);
-	max-height: calc(var(--mc-vv-height, 100vh) - var(--safe-area-inset-top, 0px) - 16px);
+	margin-top: calc(var(--mc-space-top, 0px) + var(--safe-area-inset-top, 0px) + 8px);
+	max-height: calc(var(--mc-space-height, 100vh) - var(--safe-area-inset-top, 0px) - 16px);
 	display: flex;
 	flex-direction: column;
 }
@@ -566,4 +566,10 @@
 	flex: 1 1 auto;
 	min-height: 0;
 	max-height: none;
+}
+
+.mc-kb-debug {
+	font-size: var(--font-ui-smaller);
+	white-space: pre-wrap;
+	user-select: text;
 }
