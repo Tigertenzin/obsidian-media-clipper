@@ -1,0 +1,273 @@
+import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import type MediaClipperPlugin from "../main";
+import { templatePath, writeDefaultTemplate } from "../creator";
+import { errMsg } from "../util";
+import { CoverMode, GenrePicker } from "../settings";
+import { TitleLanguage } from "../providers/anilist";
+import { MEDIA_LABELS, MEDIA_TYPES } from "../types";
+
+export class MediaClipperSettingTab extends PluginSettingTab {
+	constructor(app: App, private plugin: MediaClipperPlugin) {
+		super(app, plugin);
+	}
+
+	display(): void {
+		const { containerEl } = this;
+		const p = this.plugin;
+		const s = p.settings;
+		const save = () => p.saveSettings();
+		containerEl.empty();
+
+		// ---------------- API keys
+		new Setting(containerEl).setName("API keys").setHeading();
+		containerEl.createEl("p", {
+			cls: "setting-item-description",
+			text: "AniList and Goodreads need no key. Keys are stored in this plugin's data.json inside your vault — keep that file out of public repos.",
+		});
+
+		secret(
+			new Setting(containerEl)
+				.setName("TMDB API key")
+				.setDesc("Either the v3 API key or the v4 API Read Access Token, from themoviedb.org → Settings → API."),
+			s.tmdbApiKey,
+			async (v) => {
+				s.tmdbApiKey = v;
+				await save();
+			},
+		);
+		secret(
+			new Setting(containerEl).setName("Twitch Client ID (IGDB)").setDesc("From dev.twitch.tv/console → Applications."),
+			s.igdbClientId,
+			async (v) => {
+				s.igdbClientId = v;
+				s.igdbToken = null;
+				await save();
+			},
+		);
+		secret(new Setting(containerEl).setName("Twitch Client Secret (IGDB)"), s.igdbClientSecret, async (v) => {
+			s.igdbClientSecret = v;
+			s.igdbToken = null;
+			await save();
+		});
+		secret(
+			new Setting(containerEl).setName("SteamGridDB API key").setDesc("From steamgriddb.com → Preferences → API. Without it, games use IGDB's cover."),
+			s.sgdbApiKey,
+			async (v) => {
+				s.sgdbApiKey = v;
+				await save();
+			},
+		);
+		new Setting(containerEl)
+			.setName("Test connections")
+			.setDesc("Runs a small search on every source.")
+			.addButton((b) => b.setButtonText("Test").onClick(() => this.testConnections()));
+
+		// ---------------- Notes
+		new Setting(containerEl).setName("Notes").setHeading();
+		new Setting(containerEl)
+			.setName("Default folder")
+			.setDesc("Where new notes go, unless a media type sets its own folder below.")
+			.addText((t) =>
+				t.setValue(s.defaultFolder).onChange(async (v) => {
+					s.defaultFolder = v.trim();
+					await save();
+				}),
+			);
+		new Setting(containerEl)
+			.setName("Template folder")
+			.setDesc("Holds one template per media type: movie.md, tv.md, anime.md, manga.md, game.md, book.md. Missing ones are created from the built-in defaults.")
+			.addText((t) =>
+				t.setValue(s.templateFolder).onChange(async (v) => {
+					s.templateFolder = v.trim();
+					await save();
+				}),
+			)
+			.addButton((b) =>
+				b.setButtonText("Create missing templates").onClick(async () => {
+					try {
+						let n = 0;
+						for (const t of MEDIA_TYPES) if (await writeDefaultTemplate(p, t, false)) n++;
+						new Notice(n ? `Created ${n} template${n > 1 ? "s" : ""} in ${s.templateFolder}.` : "All templates already exist.");
+					} catch (e) {
+						new Notice(`Couldn't create templates: ${errMsg(e)}`);
+					}
+				}),
+			);
+		new Setting(containerEl).setName("Open note after creating").addToggle((t) =>
+			t.setValue(s.openAfterCreate).onChange(async (v) => {
+				s.openAfterCreate = v;
+				await save();
+			}),
+		);
+		new Setting(containerEl)
+			.setName("Covers")
+			.setDesc("Link to the image online, or download it into the vault. Downloaded covers set {{cover}} to a [[wikilink]]; {{coverUrl}} is always the online link.")
+			.addDropdown((d) =>
+				d
+					.addOption("link", "Link")
+					.addOption("download", "Download")
+					.setValue(s.coverMode)
+					.onChange(async (v) => {
+						s.coverMode = v as CoverMode;
+						await save();
+						this.display();
+					}),
+			);
+		if (s.coverMode === "download") {
+			new Setting(containerEl).setName("Cover folder").addText((t) =>
+				t.setValue(s.coverFolder).onChange(async (v) => {
+					s.coverFolder = v.trim();
+					await save();
+				}),
+			);
+		}
+
+		// ---------------- Per type
+		new Setting(containerEl).setName("Media types").setHeading();
+		for (const type of MEDIA_TYPES) {
+			const ts = s.types[type];
+			const details = containerEl.createEl("details", { cls: "mc-type-settings" });
+			details.createEl("summary", { text: `${MEDIA_LABELS[type]}${ts.enabled ? "" : " (off)"}` });
+			new Setting(details).setName("Enabled").addToggle((t) =>
+				t.setValue(ts.enabled).onChange(async (v) => {
+					ts.enabled = v;
+					await save();
+				}),
+			);
+			new Setting(details)
+				.setName("Folder")
+				.setDesc(`Empty = default folder. Template: ${templatePath(p, type)}`)
+				.addText((t) =>
+					t
+						.setPlaceholder(s.defaultFolder)
+						.setValue(ts.folder)
+						.onChange(async (v) => {
+							ts.folder = v.trim();
+							await save();
+						}),
+				);
+			new Setting(details)
+				.setName("File name")
+				.setDesc("Template syntax, e.g. {{title}} ({{year}})")
+				.addText((t) =>
+					t.setValue(ts.fileName).onChange(async (v) => {
+						ts.fileName = v;
+						await save();
+					}),
+				);
+			new Setting(details)
+				.setName("Genre picker")
+				.setDesc("Choose which genres to keep before the note is created.")
+				.addDropdown((d) =>
+					d
+						.addOption("off", "Off — keep all genres")
+						.addOption("all", "On — all ticked")
+						.addOption("none", "On — none ticked")
+						.setValue(ts.genrePicker)
+						.onChange(async (v) => {
+							ts.genrePicker = v as GenrePicker;
+							await save();
+						}),
+				);
+			new Setting(details).addButton((b) =>
+				b
+					.setButtonText("Reset template to default")
+					.setWarning()
+					.onClick(async () => {
+						if (!confirm(`Overwrite ${templatePath(p, type)} with the built-in default?`)) return;
+						await writeDefaultTemplate(p, type, true);
+						new Notice(`Reset ${templatePath(p, type)}.`);
+					}),
+			);
+		}
+
+		// ---------------- Sources
+		new Setting(containerEl).setName("Sources").setHeading();
+		new Setting(containerEl).setName("Include adult results").setDesc("TMDB and AniList.").addToggle((t) =>
+			t.setValue(s.includeAdult).onChange(async (v) => {
+				s.includeAdult = v;
+				await save();
+			}),
+		);
+		new Setting(containerEl)
+			.setName("TMDB language")
+			.setDesc("For titles and synopses, e.g. en-US, ja-JP.")
+			.addText((t) =>
+				t.setValue(s.tmdbLanguage).onChange(async (v) => {
+					s.tmdbLanguage = v.trim();
+					await save();
+				}),
+			);
+		new Setting(containerEl).setName("TMDB poster size").addDropdown((d) =>
+			d
+				.addOptions({ w342: "w342", w500: "w500", w780: "w780", original: "original" })
+				.setValue(s.tmdbPosterSize)
+				.onChange(async (v) => {
+					s.tmdbPosterSize = v;
+					await save();
+				}),
+		);
+		new Setting(containerEl).setName("AniList title language").addDropdown((d) =>
+			d
+				.addOptions({ english: "English (fallback: romaji)", romaji: "Romaji", native: "Native" })
+				.setValue(s.anilistTitleLanguage)
+				.onChange(async (v) => {
+					s.anilistTitleLanguage = v as TitleLanguage;
+					await save();
+				}),
+		);
+		new Setting(containerEl)
+			.setName("Hide game editions")
+			.setDesc("Leave out IGDB's Deluxe/GOTY editions from search results.")
+			.addToggle((t) =>
+				t.setValue(s.igdbExcludeEditions).onChange(async (v) => {
+					s.igdbExcludeEditions = v;
+					await save();
+				}),
+			);
+		new Setting(containerEl)
+			.setName("SteamGridDB cover sizes")
+			.setDesc("Comma-separated. Portrait: 600x900, 342x482, 660x930. Empty = every size.")
+			.addText((t) =>
+				t.setValue(s.sgdbDimensions).onChange(async (v) => {
+					s.sgdbDimensions = v.trim();
+					await save();
+				}),
+			);
+		new Setting(containerEl).setName("SteamGridDB: allow NSFW covers").addToggle((t) =>
+			t.setValue(s.sgdbNsfw).onChange(async (v) => {
+				s.sgdbNsfw = v;
+				await save();
+			}),
+		);
+	}
+
+	private async testConnections() {
+		const p = this.plugin;
+		const checks: [string, () => Promise<number>][] = [
+			["TMDB", async () => (await p.providers.tmdb.search("Dune", ["movie"])).length],
+			["AniList", async () => (await p.providers.anilist.search("Frieren", ["anime"])).length],
+			["IGDB", async () => (await p.providers.igdb.search("Hades", ["game"])).length],
+			["SteamGridDB", async () => (await p.sgdb.search("Hades")).length],
+			["Goodreads", async () => (await p.providers.goodreads.search("Project Hail Mary", ["book"])).length],
+		];
+		const lines: string[] = [];
+		for (const [name, run] of checks) {
+			try {
+				const n = await run();
+				lines.push(`✅ ${name}: ${n} results`);
+			} catch (e) {
+				lines.push(`❌ ${name}: ${errMsg(e)}`);
+			}
+		}
+		new Notice(lines.join("\n"), 10000);
+	}
+}
+
+function secret(setting: Setting, value: string, onChange: (v: string) => Promise<void>) {
+	setting.addText((t) => {
+		t.inputEl.type = "password";
+		t.inputEl.addClass("mc-secret");
+		t.setValue(value).onChange((v) => onChange(v.trim()));
+	});
+}

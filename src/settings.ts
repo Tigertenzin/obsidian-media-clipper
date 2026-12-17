@@ -1,0 +1,84 @@
+import { MediaType } from "./types";
+import { IgdbToken } from "./providers/igdb";
+import { TitleLanguage } from "./providers/anilist";
+
+export type GenrePicker = "off" | "all" | "none";
+export type CoverMode = "link" | "download";
+
+export interface TypeSettings {
+	enabled: boolean;
+	/** Folder for new notes; empty = use the default folder. */
+	folder: string;
+	/** File name format, rendered with the template engine. */
+	fileName: string;
+	/** Genre picker before creating: off, on with everything ticked, on with nothing ticked. */
+	genrePicker: GenrePicker;
+}
+
+export interface MediaClipperSettings {
+	tmdbApiKey: string;
+	igdbClientId: string;
+	igdbClientSecret: string;
+	igdbToken: IgdbToken | null;
+	sgdbApiKey: string;
+
+	defaultFolder: string;
+	templateFolder: string;
+	openAfterCreate: boolean;
+	coverMode: CoverMode;
+	coverFolder: string;
+
+	types: Record<MediaType, TypeSettings>;
+
+	tmdbLanguage: string;
+	tmdbPosterSize: string;
+	includeAdult: boolean;
+	anilistTitleLanguage: TitleLanguage;
+	igdbExcludeEditions: boolean;
+	sgdbDimensions: string;
+	sgdbNsfw: boolean;
+
+	lastFilter: MediaType | "all";
+}
+
+export const DEFAULT_SETTINGS: MediaClipperSettings = {
+	tmdbApiKey: "",
+	igdbClientId: "",
+	igdbClientSecret: "",
+	igdbToken: null,
+	sgdbApiKey: "",
+
+	defaultFolder: "Media",
+	templateFolder: "Templates/Media Clipper",
+	openAfterCreate: true,
+	coverMode: "link",
+	coverFolder: "Media/Covers",
+
+	types: {
+		movie: { enabled: true, folder: "", fileName: "{{title}} ({{year}})", genrePicker: "off" },
+		tv: { enabled: true, folder: "", fileName: "{{title}} ({{year}})", genrePicker: "off" },
+		anime: { enabled: true, folder: "", fileName: "{{title}}", genrePicker: "off" },
+		manga: { enabled: true, folder: "", fileName: "{{title}}", genrePicker: "off" },
+		game: { enabled: true, folder: "", fileName: "{{title}}", genrePicker: "off" },
+		book: { enabled: true, folder: "", fileName: "{{title}} by {{author}}", genrePicker: "none" },
+	},
+
+	tmdbLanguage: "en-US",
+	tmdbPosterSize: "w500",
+	includeAdult: false,
+	anilistTitleLanguage: "english",
+	igdbExcludeEditions: true,
+	sgdbDimensions: "600x900",
+	sgdbNsfw: false,
+
+	lastFilter: "all",
+};
+
+export function mergeSettings(saved: Partial<MediaClipperSettings> | null): MediaClipperSettings {
+	const s = Object.assign({}, DEFAULT_SETTINGS, saved ?? {});
+	s.types = { ...DEFAULT_SETTINGS.types };
+	for (const t of Object.keys(DEFAULT_SETTINGS.types) as MediaType[]) {
+		s.types[t] = { ...DEFAULT_SETTINGS.types[t], ...(saved?.types?.[t] ?? {}) };
+	}
+	return s;
+}

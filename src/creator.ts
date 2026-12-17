@@ -1,0 +1,140 @@
+import { moment, normalizePath, Notice, TFile, TFolder } from "obsidian";
+import type MediaClipperPlugin from "./main";
+import { httpBinary } from "./http";
+import { DEFAULT_TEMPLATES } from "./template/defaults";
+import { render } from "./template/engine";
+import { renderNote } from "./template/note";
+import { MEDIA_LABELS, MediaData, MediaType, SearchResult } from "./types";
+import { errMsg, safeFileName } from "./util";
+import { ReviewModal } from "./ui/ReviewModal";
+
+export function templatePath(plugin: MediaClipperPlugin, type: MediaType): string {
+	return normalizePath(`${plugin.settings.templateFolder}/${type}.md`);
+}
+
+export async function ensureFolder(plugin: MediaClipperPlugin, folder: string): Promise<void> {
+	const path = normalizePath(folder);
+	if (!path || path === "/") return;
+	const existing = plugin.app.vault.getAbstractFileByPath(path);
+	if (existing instanceof TFolder) return;
+	if (existing) throw new Error(`"${path}" exists and is not a folder`);
+	await plugin.app.vault.createFolder(path);
+}
+
+/** Reads the template file for a type, writing the built-in default first if it doesn't exist. */
+export async function loadTemplate(plugin: MediaClipperPlugin, type: MediaType): Promise<string> {
+	const path = templatePath(plugin, type);
+	const file = plugin.app.vault.getAbstractFileByPath(path);
+	if (file instanceof TFile) return plugin.app.vault.read(file);
+	await writeDefaultTemplate(plugin, type, false);
+	return DEFAULT_TEMPLATES[type];
+}
+
+/** Returns true if a file was written. */
+export async function writeDefaultTemplate(plugin: MediaClipperPlugin, type: MediaType, overwrite: boolean): Promise<boolean> {
+	const path = templatePath(plugin, type);
+	const file = plugin.app.vault.getAbstractFileByPath(path);
+	if (file instanceof TFile) {
+		if (!overwrite) return false;
+		await plugin.app.vault.modify(file, DEFAULT_TEMPLATES[type]);
+		return true;
+	}
+	await ensureFolder(plugin, plugin.settings.templateFolder);
+	await plugin.app.vault.create(path, DEFAULT_TEMPLATES[type]);
+	return true;
+}
+
+export function buildScope(data: MediaData): Record<string, unknown> {
+	return {
+		...data,
+		mediaLabel: MEDIA_LABELS[data.mediaType],
+		date: moment().format("YYYY-MM-DD"),
+		today: moment().format("YYYY-MM-DD"),
+		time: moment().format("YYYY-MM-DDTHH:mm"),
+	};
+}
+
+/** Fetch details → (games: find SteamGridDB covers) → optional review step → write the note. */
+export async function createNoteFor(plugin: MediaClipperPlugin, result: SearchResult): Promise<void> {
+	const provider = plugin.providers[result.provider];
+	const notice = new Notice(`Fetching ${result.title}…`, 0);
+	let data: MediaData;
+	try {
+		data = await provider.details(result);
+	} catch (e) {
+		notice.hide();
+		console.error("[media-clipper]", e);
+		new Notice(`Media Clipper: couldn't load details. ${errMsg(e)}`);
+		return;
+	}
+	notice.hide();
+
+	const type = data.mediaType;
+	const typeSettings = plugin.settings.types[type];
+	data.allGenres = [...data.genres];
+	if (typeSettings.genrePicker === "none") data.genres = [];
+
+	const wantCoverPicker = type === "game" && plugin.sgdb.ready();
+	if (wantCoverPicker || typeSettings.genrePicker !== "off") {
+		const choice = await new ReviewModal(plugin, data, {
+			coverPicker: wantCoverPicker,
+			genrePicker: typeSettings.genrePicker,
+		}).choose();
+		if (!choice) return;
+		data.cover = choice.cover;
+		data.genres = choice.genres;
+		if (choice.sgdbGameId) data.sgdbId = choice.sgdbGameId;
+	}
+
+	try {
+		const file = await writeNote(plugin, data);
+		if (file && plugin.settings.openAfterCreate) await plugin.app.workspace.getLeaf(false).openFile(file);
+	} catch (e) {
+		console.error("[media-clipper]", e);
+		new Notice(`Media Clipper: couldn't create the note. ${errMsg(e)}`);
+	}
+}
+
+export async function writeNote(plugin: MediaClipperPlugin, data: MediaData): Promise<TFile | null> {
+	const ts = plugin.settings.types[data.mediaType];
+	data.coverUrl = data.cover;
+	const scope = buildScope(data);
+
+	const name = safeFileName(render(ts.fileName || "{{title}}", scope)) || safeFileName(data.title) || "Untitled";
+	const folder = ts.folder.trim() || plugin.settings.defaultFolder.trim();
+	await ensureFolder(plugin, folder);
+	const path = normalizePath(`${folder}/${name}.md`);
+	const existing = plugin.app.vault.getAbstractFileByPath(path);
+	if (existing instanceof TFile) {
+		new Notice(`"${name}" already exists — opened it instead.`);
+		return existing;
+	}
+
+	if (plugin.settings.coverMode === "download" && data.cover) {
+		try {
+			const local = await downloadCover(plugin, data.cover, name);
+			scope.coverPath = local;
+			scope.cover = `[[${local}]]`;
+		} catch (e) {
+			console.warn("[media-clipper] cover download failed, keeping the link", e);
+			new Notice("Media Clipper: cover download failed, linked it instead.");
+		}
+	}
+
+	const template = await loadTemplate(plugin, data.mediaType);
+	const note = renderNote(template, scope);
+	return plugin.app.vault.create(path, note.text);
+}
+
+async function downloadCover(plugin: MediaClipperPlugin, url: string, name: string): Promise<string> {
+	const { data, contentType } = await httpBinary(url);
+	const ext =
+		/png/.test(contentType) ? "png" : /webp/.test(contentType) ? "webp" : /gif/.test(contentType) ? "gif" : (url.match(/\.(png|jpe?g|webp|gif)(?:\?|$)/i)?.[1] ?? "jpg").toLowerCase();
+	await ensureFolder(plugin, plugin.settings.coverFolder);
+	let path = normalizePath(`${plugin.settings.coverFolder}/${name}.${ext}`);
+	for (let i = 2; plugin.app.vault.getAbstractFileByPath(path); i++) {
+		path = normalizePath(`${plugin.settings.coverFolder}/${name} ${i}.${ext}`);
+	}
+	await plugin.app.vault.createBinary(path, data);
+	return path;
+}

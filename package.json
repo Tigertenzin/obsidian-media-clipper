@@ -1,0 +1,23 @@
+{
+  "name": "obsidian-media-clipper",
+  "version": "0.1.0",
+  "description": "Create Obsidian notes for movies, TV, anime, manga, games and books from TMDB, AniList, IGDB/SteamGridDB and Goodreads.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
+    "test": "node test/run.mjs unit",
+    "test:live": "node test/run.mjs live"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "builtin-modules": "^4.0.0",
+    "esbuild": "0.25.10",
+    "moment": "^2.29.4",
+    "obsidian": "1.8.7",
+    "tslib": "^2.8.1",
+    "typescript": "5.9.3"
+  }
+}
