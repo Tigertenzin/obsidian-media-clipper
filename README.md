@@ -85,6 +85,16 @@ Command **Bulk update metadata (notes with a source link)…**, or right-click a
 3. **Review:** every note with updates is listed with a checkbox. Expand a note to tick or untick single properties, or click a property chip at the top to tick or untick it in every note.
 4. **Apply** writes only what's ticked.
 
+#### Running in the background
+
+Long scans don't have to block Obsidian. Press **Run in background** (or just close the window) while a scan is going, and keep working:
+
+- On desktop the status bar shows the progress. Click it to reopen the window.
+- When the scan finishes, a notice says how many notes have updates. Click or tap it to open the review.
+- The command **Show bulk run (progress or results)** reopens the window at any time, which is the way back on a phone.
+- Closing the review keeps the results until you start a new bulk run.
+- Only one bulk run goes at a time. Starting another while one is scanning shows the running one.
+
 #### Goodreads in bulk runs
 
 Goodreads publishes no rate limit, and its bot protection reacts to bursts of requests. Bulk runs therefore pace Goodreads more carefully than single notes do:

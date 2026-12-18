@@ -302,6 +302,9 @@
 .mc-bulk-status {
 	margin-bottom: var(--size-4-2);
 }
+.mc-bulk-statusbar {
+	cursor: pointer;
+}
 .mc-bulk-notice {
 	margin-bottom: var(--size-4-2);
 	padding: var(--size-4-1) var(--size-4-2);

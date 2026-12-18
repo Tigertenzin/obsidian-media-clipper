@@ -1,4 +1,4 @@
-import { Modal, Notice, Setting, setIcon } from "obsidian";
+import { Modal, Notice, Platform, Setting, setIcon } from "obsidian";
 import type MediaClipperPlugin from "../main";
 import { keyboardAware } from "./keyboard";
 import { applyBulk, BulkItem, collectNotes, collectUnlinked, finishItem, matchNotes, scanNotes } from "../bulk";
@@ -19,8 +19,13 @@ const CONFIDENCE_LABELS: Record<Confidence, string> = {
 	none: "no match",
 };
 
+type Phase = "setup" | "scanning" | "review" | "applying" | "done";
+
 /**
  * Bulk update in steps: choose → scan (nothing written) → review → apply.
+ * The scan keeps going when the window is closed ("run in background"): progress shows in the
+ * status bar (desktop), a notice says when it's done, and the window can be reopened any time
+ * (status bar, notice, or the "Show bulk run" command) to watch, stop, or review.
  *  - "link":   notes whose source link is TMDB / AniList / IGDB / Goodreads
  *  - "search": notes without such a link, matched by name + tags; the new link replaces the old one
  */
@@ -33,6 +38,15 @@ export class BulkUpdateModal extends Modal {
 	private autoTick: Confidence;
 	private items: BulkItem[] = [];
 	private cancelled = false;
+	private phase: Phase = "setup";
+	private shown = false;
+	private started = 0;
+	private progress: { done: number; total: number; label?: string } = { done: 0, total: 0 };
+	private pauseMsg: string | null = null;
+	private doneNotice?: Notice;
+	private tick = 0;
+	/** Progress elements while the scan / apply screen is showing. */
+	private view?: { status: HTMLElement; bar: HTMLProgressElement; notice?: HTMLElement };
 
 	constructor(private plugin: MediaClipperPlugin, private mode: BulkMode = "link", folder?: string) {
 		super(plugin.app);
@@ -41,16 +55,40 @@ export class BulkUpdateModal extends Modal {
 		this.autoTick = plugin.settings.matchAutoTick;
 	}
 
+	/** Scanning or writing: a new bulk run shouldn't start meanwhile. */
+	get busy(): boolean {
+		return this.phase === "scanning" || this.phase === "applying";
+	}
+
+	cancel() {
+		this.cancelled = true;
+	}
+
 	onOpen() {
+		this.shown = true;
+		this.doneNotice?.hide();
+		this.doneNotice = undefined;
 		this.stopKeyboard = keyboardAware(this);
 		this.modalEl.addClass("media-clipper-bulk");
-		this.showSetup();
+		if (this.phase === "scanning") this.renderScan();
+		else if (this.phase === "review") this.showResults();
+		else if (this.phase === "applying") this.renderApply();
+		else this.showSetup();
 	}
 
 	onClose() {
+		this.shown = false;
 		this.stopKeyboard();
-		this.cancelled = true;
+		this.view = undefined;
 		this.contentEl.empty();
+		const reopen = Platform.isMobile ? `the "Show bulk run" command` : `the status bar or the "Show bulk run" command`;
+		if (this.phase === "scanning") {
+			new Notice(`Media Clipper: the bulk run continues in the background. You'll get a notice when it's done; reopen it any time with ${reopen}.`, 8000);
+		} else if (this.phase === "review") {
+			new Notice(`Media Clipper: results kept. Reopen them with the "Show bulk run" command (until you start a new bulk run).`, 6000);
+		} else if (this.phase === "setup" && this.plugin.bulkRun === this) {
+			this.plugin.bulkRun = null;
+		}
 	}
 
 	private collect() {
@@ -153,43 +191,107 @@ export class BulkUpdateModal extends Modal {
 			new Notice("No notes to check there.");
 			return;
 		}
+		if (this.plugin.bulkRun && this.plugin.bulkRun !== this && this.plugin.bulkRun.busy) {
+			new Notice("Another bulk run is still going. Stop it first.");
+			return;
+		}
+		this.plugin.bulkRun = this;
 		this.items = items;
 		this.cancelled = false;
+		this.phase = "scanning";
+		this.started = Date.now();
+		this.progress = { done: 0, total: items.length };
+		this.pauseMsg = null;
+		this.renderScan();
+
+		const onProgress = (done: number, total: number, label?: string) => {
+			this.progress = { done, total, label };
+			this.paintProgress();
+		};
+		const onNotice = (msg: string | null) => {
+			this.pauseMsg = msg;
+			this.paintProgress();
+		};
+		const opts = { includeDiffs: this.includeDiffs, cancelled: () => this.cancelled, onProgress, onNotice };
+		try {
+			if (this.mode === "search") await matchNotes(this.plugin, items, { ...opts, autoTick: this.autoTick });
+			else await scanNotes(this.plugin, items, opts);
+		} catch (e) {
+			console.error("[media-clipper] bulk run failed", e);
+			new Notice(`Media Clipper: the bulk run stopped with an error: ${errMsg(e)}`);
+		}
+		this.phase = "review";
+		this.plugin.setBulkStatus(null);
+		if (this.shown) {
+			this.showResults();
+			return;
+		}
+		// Running in the background: say it's done; clicking the notice opens the review.
+		const n = this.items.filter((i) => i.scanned && i.changes.length).length;
+		const what = this.mode === "search" ? "Bulk match by search" : "Bulk update scan";
+		const msg = createFragment((f) => {
+			f.appendText(`Media Clipper: ${what} finished${this.cancelled ? " (stopped early)" : ""}: ${n} note${n === 1 ? "" : "s"} to update. `);
+			f.createEl("u", { text: Platform.isMobile ? "Tap to review." : "Click to review." });
+		});
+		this.doneNotice = new Notice(msg, 0);
+		// In newer Obsidian noticeEl is the message inside the notice box; listen on the whole box.
+		const box = this.doneNotice.noticeEl.closest(".notice") ?? this.doneNotice.noticeEl;
+		box.addEventListener("click", () => {
+			if (this.phase === "review") this.open();
+		});
+	}
+
+	private renderScan() {
 		const { contentEl } = this;
 		contentEl.empty();
 		this.titleEl.setText(this.mode === "search" ? "Finding matches…" : "Scanning…");
-		const status = contentEl.createDiv({ cls: "mc-bulk-status", text: `Looking up ${items.length} notes…` });
-		const bar = contentEl.createEl("progress", { cls: "mc-progress", attr: { max: String(items.length), value: "0" } });
+		const status = contentEl.createDiv({ cls: "mc-bulk-status" });
+		const bar = contentEl.createEl("progress", { cls: "mc-progress" });
 		const notice = contentEl.createDiv({ cls: "mc-bulk-notice" });
-		notice.hide();
-		const sources = [...new Set(items.map((i) => PROVIDER_NAMES[i.result.provider]))].join(", ");
+		this.view = { status, bar, notice };
+		const sources = [...new Set(this.items.map((i) => PROVIDER_NAMES[i.result.provider]))].join(", ");
 		contentEl.createDiv({
 			cls: "setting-item-description",
 			text: `Sources: ${sources}. Nothing is changed yet. AniList and Goodreads go slowly on purpose (rate limits / bot protection): Goodreads takes about 4 seconds per book, and pauses if it starts blocking.`,
 		});
-		new Setting(contentEl).addButton((b) =>
-			b.setButtonText("Stop and review what's done").onClick(() => {
-				this.cancelled = true;
-				b.setDisabled(true);
-			}),
-		);
+		contentEl.createDiv({
+			cls: "setting-item-description",
+			text: "You can keep using Obsidian meanwhile: run it in the background and you'll get a notice when it's done.",
+		});
+		new Setting(contentEl)
+			.addButton((b) =>
+				b
+					.setButtonText(this.cancelled ? "Stopping…" : "Stop & review")
+					.setDisabled(this.cancelled)
+					.onClick(() => {
+						this.cancelled = true;
+						b.setButtonText("Stopping…").setDisabled(true);
+					}),
+			)
+			.addButton((b) => b.setButtonText("Run in background").setCta().onClick(() => this.close()));
+		this.paintProgress();
+		// Keep the elapsed time moving between progress steps (Goodreads can be slow).
+		window.clearInterval(this.tick);
+		this.tick = window.setInterval(() => {
+			if (!this.view || this.phase !== "scanning") window.clearInterval(this.tick);
+			else this.paintProgress();
+		}, 1000);
+	}
 
-		const started = Date.now();
-		const onProgress = (done: number, total: number, phase?: string) => {
-			bar.max = total;
-			bar.value = done;
-			const secs = Math.round((Date.now() - started) / 1000);
-			status.setText(`${phase ?? "Checked"}: ${done} of ${total} · ${secs}s`);
-		};
-		const onNotice = (msg: string | null) => {
-			notice.setText(msg ?? "");
-			notice.toggle(!!msg);
-		};
-		const opts = { includeDiffs: this.includeDiffs, cancelled: () => this.cancelled, onProgress, onNotice };
-		if (this.mode === "search") await matchNotes(this.plugin, items, { ...opts, autoTick: this.autoTick });
-		else await scanNotes(this.plugin, items, opts);
-		if (!this.contentEl.isConnected) return;
-		this.showResults();
+	private paintProgress() {
+		const { done, total, label } = this.progress;
+		const secs = Math.round((Date.now() - this.started) / 1000);
+		const elapsed = secs >= 60 ? `${Math.floor(secs / 60)}m ${secs % 60}s` : `${secs}s`;
+		if (this.view) {
+			this.view.bar.max = Math.max(total, 1);
+			this.view.bar.value = done;
+			this.view.status.setText(`${label ?? "Checked"}: ${done} of ${total} · ${elapsed}`);
+			this.view.notice?.setText(this.pauseMsg ?? "");
+			this.view.notice?.toggle(!!this.pauseMsg);
+		}
+		if (this.phase === "scanning") {
+			this.plugin.setBulkStatus(`Media Clipper: ${label ?? "checked"} ${done}/${total}${this.pauseMsg ? " (paused for Goodreads)" : ""}`);
+		}
 	}
 
 	// ---------- 3. review
@@ -361,7 +463,12 @@ export class BulkUpdateModal extends Modal {
 		});
 
 		footer
-			.addButton((b) => b.setButtonText("Back").onClick(() => this.showSetup()))
+			.addButton((b) =>
+				b.setButtonText("Back").onClick(() => {
+					this.phase = "setup";
+					this.showSetup();
+				}),
+			)
 			.addButton((b) => {
 				applyBtn = b.buttonEl;
 				b.setCta().onClick(() => void this.runApply());
@@ -372,21 +479,31 @@ export class BulkUpdateModal extends Modal {
 	// ---------- 4. apply
 
 	private async runApply() {
-		const { contentEl } = this;
-		contentEl.empty();
-		this.titleEl.setText("Updating notes…");
-		const status = contentEl.createDiv({ cls: "mc-bulk-status" });
-		const bar = contentEl.createEl("progress", { cls: "mc-progress" });
+		this.phase = "applying";
+		this.started = Date.now();
+		this.progress = { done: 0, total: 0, label: "Updated" };
+		this.renderApply();
 		const res = await applyBulk(this.plugin, this.items, (done, total) => {
-			bar.max = total;
-			bar.value = done;
-			status.setText(`Updated ${done} of ${total}`);
+			this.progress = { done, total, label: "Updated" };
+			this.paintProgress();
 		});
 		new Notice(
 			`Media Clipper: updated ${res.props} properties in ${res.notes} notes.${res.failed.length ? ` ${res.failed.length} failed (see console).` : ""}`,
 			8000,
 		);
 		if (res.failed.length) console.warn("[media-clipper] bulk update failures", res.failed);
-		this.close();
+		this.phase = "done";
+		if (this.plugin.bulkRun === this) this.plugin.bulkRun = null;
+		if (this.shown) this.close();
+	}
+
+	private renderApply() {
+		const { contentEl } = this;
+		contentEl.empty();
+		this.titleEl.setText("Updating notes…");
+		const status = contentEl.createDiv({ cls: "mc-bulk-status" });
+		const bar = contentEl.createEl("progress", { cls: "mc-progress" });
+		this.view = { status, bar };
+		this.paintProgress();
 	}
 }
