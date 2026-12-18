@@ -302,6 +302,13 @@
 .mc-bulk-status {
 	margin-bottom: var(--size-4-2);
 }
+.mc-bulk-notice {
+	margin-bottom: var(--size-4-2);
+	padding: var(--size-4-1) var(--size-4-2);
+	border-radius: var(--radius-s);
+	background: rgba(var(--color-orange-rgb), 0.12);
+	color: var(--text-warning);
+}
 .mc-progress {
 	width: 100%;
 	margin-bottom: var(--size-4-2);

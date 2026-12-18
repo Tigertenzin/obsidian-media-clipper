@@ -1,7 +1,7 @@
 {
 	"id": "media-clipper",
 	"name": "Media Clipper",
-	"version": "0.6.0",
+	"version": "0.6.1",
 	"minAppVersion": "1.5.0",
 	"description": "Create notes for movies, TV, anime, manga, games and books using TMDB, AniList, IGDB + SteamGridDB and Goodreads, filled into your own templates.",
 	"author": "Tigertenzin",

@@ -7,6 +7,7 @@ import { MediaData, MediaType, ProviderId, SearchResult } from "./types";
 import { addGameCover, applyChanges, changesFor, resultFromUrl, templateText } from "./update";
 import { errMsg } from "./util";
 import type { IgdbProvider } from "./providers/igdb";
+import { GoodreadsPacer } from "./pacing";
 
 export interface MatchInfo {
 	confidence: Confidence;
@@ -34,6 +35,10 @@ export interface ScanOptions {
 	includeDiffs: boolean;
 	onProgress: (done: number, total: number, phase?: string) => void;
 	cancelled: () => boolean;
+	/** A line about waiting out a Goodreads block (null clears it). */
+	onNotice?: (msg: string | null) => void;
+	/** Shared between the search and details steps of one run. */
+	pacer?: GoodreadsPacer;
 }
 
 export const PROVIDER_FOR: Record<MediaType, ProviderId> = {
@@ -45,7 +50,6 @@ export const PROVIDER_FOR: Record<MediaType, ProviderId> = {
 	book: "goodreads",
 };
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const fmOf = (plugin: MediaClipperPlugin, file: TFile) => plugin.app.metadataCache.getFileCache(file)?.frontmatter;
 
 function inFolder(file: TFile, folder: string, recursive: boolean): boolean {
@@ -195,11 +199,17 @@ async function fetchAll(
 					while (queue.length && !opts.cancelled()) {
 						const it = queue.shift()!;
 						try {
-							await finish(it, await provider.details(it.result));
+							let data: MediaData;
+							if (pid === "goodreads") {
+								// No fallback to the search result's basic info in bulk: wait out blocks instead.
+								const r = { ...it.result, extra: undefined };
+								data = await pacerFor(opts).run("page", () => provider.details(r));
+							} else data = await provider.details(it.result);
+							await finish(it, data);
 						} catch (e) {
+							if (opts.cancelled()) return;
 							await finish(it, undefined, errMsg(e));
 						}
-						if (pid === "goodreads") await sleep(1200);
 					}
 				}),
 			);
@@ -207,8 +217,15 @@ async function fetchAll(
 	);
 }
 
+/** One Goodreads pacer per bulk run, so searches and book pages share its spacing and pauses. */
+function pacerFor(opts: ScanOptions): GoodreadsPacer {
+	opts.pacer ??= new GoodreadsPacer({ cancelled: opts.cancelled, notice: opts.onNotice });
+	return opts.pacer;
+}
+
 /** Bulk update by source link: look every item up and fill in its changes. */
 export async function scanNotes(plugin: MediaClipperPlugin, items: BulkItem[], opts: ScanOptions): Promise<void> {
+	pacerFor(opts);
 	const templates = new Map<MediaType, string>();
 	let done = 0;
 	await fetchAll(plugin, items, opts, async (it, data, error) => {
@@ -225,6 +242,7 @@ export async function matchNotes(plugin: MediaClipperPlugin, items: BulkItem[], 
 	const total = items.length;
 	let matched = 0;
 	const step = () => opts.onProgress(++matched, total, "Matching");
+	pacerFor(opts);
 
 	// 1. Steam store links → IGDB by app id; RAWG links → IGDB by the same slug.
 	const igdb = plugin.providers.igdb as IgdbProvider;
@@ -285,10 +303,11 @@ export async function matchNotes(plugin: MediaClipperPlugin, items: BulkItem[], 
 							// Try the name variants until one gives a reasonably sure match.
 							let best: ScoredMatch | null = null;
 							for (const q of queryVariants(m.hints, m.type)) {
-								const found = pickBest(await provider.search(q, [m.type]), m.hints);
+								const results =
+									pid === "goodreads" ? await pacerFor(opts).run("search", () => provider.search(q, [m.type])) : await provider.search(q, [m.type]);
+								const found = pickBest(results, m.hints);
 								if (found && (!best || found.score > best.score)) best = found;
 								if (best && CONFIDENCE_RANK[best.confidence] >= CONFIDENCE_RANK.medium) break;
-								if (pid === "goodreads") await sleep(800);
 							}
 							if (!best || best.confidence === "none") {
 								it.error = `No match found for "${m.hints.query}"`;
@@ -299,11 +318,11 @@ export async function matchNotes(plugin: MediaClipperPlugin, items: BulkItem[], 
 								m.why = best.why;
 							}
 						} catch (e) {
+							if (opts.cancelled()) return;
 							it.error = errMsg(e);
 							it.scanned = true;
 						}
 						step();
-						if (pid === "goodreads") await sleep(800);
 					}
 				}),
 			);

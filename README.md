@@ -81,9 +81,20 @@ Fixed template values like `mediaStatus: [waiting]` are never compared, and `cov
 Command **Bulk update metadata (notes with a source link)…**, or right-click a folder → *Bulk update media metadata*:
 
 1. Pick a folder (with or without subfolders), the media types, and whether to also list values that differ from your notes (off = only fill empty or missing properties).
-2. **Scan** looks up every note with a TMDB / AniList / IGDB / Goodreads link and works out what would change. Nothing is written yet. AniList and IGDB are fetched in batches, so ~1,200 notes take about a minute. Goodreads goes slowly on purpose.
+2. **Scan** looks up every note with a TMDB / AniList / IGDB / Goodreads link and works out what would change. Nothing is written yet. AniList and IGDB are fetched in batches, so ~1,200 notes take about a minute. Goodreads goes slowly on purpose: about 4 seconds per book (see *Goodreads in bulk runs* below).
 3. **Review:** every note with updates is listed with a checkbox. Expand a note to tick or untick single properties, or click a property chip at the top to tick or untick it in every note.
 4. **Apply** writes only what's ticked.
+
+#### Goodreads in bulk runs
+
+Goodreads publishes no rate limit, and its bot protection reacts to bursts of requests. Bulk runs therefore pace Goodreads more carefully than single notes do:
+
+- Book pages are spaced 3–5 seconds apart, so 100 books take about 7 minutes. Searches keep their normal pace.
+- If Goodreads starts blocking, the run pauses (2 minutes, then 5, then 10) and carries on. The progress window shows when it will resume.
+- If it's still blocked after the last pause, the remaining Goodreads notes are listed as skipped. Run the bulk update again later for those.
+- Bulk runs never fall back to a search result's basic info. A book is either fetched in full or skipped.
+
+Creating or updating a single note is unchanged.
 
 ### Bulk match by search (notes without a source link)
 

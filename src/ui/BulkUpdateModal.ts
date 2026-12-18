@@ -160,10 +160,12 @@ export class BulkUpdateModal extends Modal {
 		this.titleEl.setText(this.mode === "search" ? "Finding matches…" : "Scanning…");
 		const status = contentEl.createDiv({ cls: "mc-bulk-status", text: `Looking up ${items.length} notes…` });
 		const bar = contentEl.createEl("progress", { cls: "mc-progress", attr: { max: String(items.length), value: "0" } });
+		const notice = contentEl.createDiv({ cls: "mc-bulk-notice" });
+		notice.hide();
 		const sources = [...new Set(items.map((i) => PROVIDER_NAMES[i.result.provider]))].join(", ");
 		contentEl.createDiv({
 			cls: "setting-item-description",
-			text: `Sources: ${sources}. Nothing is changed yet. AniList and Goodreads go slowly on purpose (rate limits / bot protection).`,
+			text: `Sources: ${sources}. Nothing is changed yet. AniList and Goodreads go slowly on purpose (rate limits / bot protection): Goodreads takes about 4 seconds per book, and pauses if it starts blocking.`,
 		});
 		new Setting(contentEl).addButton((b) =>
 			b.setButtonText("Stop and review what's done").onClick(() => {
@@ -179,7 +181,11 @@ export class BulkUpdateModal extends Modal {
 			const secs = Math.round((Date.now() - started) / 1000);
 			status.setText(`${phase ?? "Checked"}: ${done} of ${total} · ${secs}s`);
 		};
-		const opts = { includeDiffs: this.includeDiffs, cancelled: () => this.cancelled, onProgress };
+		const onNotice = (msg: string | null) => {
+			notice.setText(msg ?? "");
+			notice.toggle(!!msg);
+		};
+		const opts = { includeDiffs: this.includeDiffs, cancelled: () => this.cancelled, onProgress, onNotice };
 		if (this.mode === "search") await matchNotes(this.plugin, items, { ...opts, autoTick: this.autoTick });
 		else await scanNotes(this.plugin, items, opts);
 		if (!this.contentEl.isConnected) return;

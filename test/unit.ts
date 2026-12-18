@@ -169,4 +169,28 @@ matchTests(t);
 sectionTests(t);
 repairTests(t);
 
+// Goodreads pacer: retries after a block, then gives up on the rest.
+{
+	const { GoodreadsPacer, GoodreadsSkipped } = await import("../src/pacing");
+	const { GoodreadsBlocked } = await import("../src/providers/goodreads");
+	const notices: (string | null)[] = [];
+	const p = new GoodreadsPacer({ cancelled: () => false, notice: (m) => notices.push(m), pageGap: 1, pageJitter: 1, searchGap: 1, cooldowns: [5, 5] });
+	let calls = 0;
+	const v = await p.run("page", async () => {
+		if (++calls < 2) throw new GoodreadsBlocked();
+		return "ok";
+	});
+	assert.equal(v, "ok");
+	assert.equal(calls, 2);
+	assert.ok(String(notices[0]).includes("Pausing"));
+	assert.equal(notices[1], null);
+	await assert.rejects(() => p.run("search", async () => { throw new GoodreadsBlocked(); }), GoodreadsSkipped);
+	assert.equal(p.gaveUp, true);
+	await assert.rejects(() => p.run("page", async () => "never"), GoodreadsSkipped);
+	await assert.rejects(() => p.run("page", async () => { throw new Error("other"); }), GoodreadsSkipped);
+	const q = new GoodreadsPacer({ cancelled: () => false, pageGap: 1, cooldowns: [5] });
+	await assert.rejects(() => q.run("page", async () => { throw new Error("404"); }), /404/);
+	passed++;
+}
+
 console.log(`✓ ${passed} unit tests passed`);
