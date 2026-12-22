@@ -152,7 +152,12 @@ Keys are stored in the plugin's `data.json` inside your vault.
 
 ## Templates
 
-Each media type has its own template file in the template folder (default `Templates/Media Clipper`): `movie.md`, `tv.md`, `anime.md`, `manga.md`, `game.md`, `book.md`. Missing files are created from the built-in defaults the first time they're needed, or with **Create missing templates** in settings.
+Each media type has its own template file: `movie.md`, `tv.md`, `anime.md`, `manga.md`, `game.md`, `book.md`. Missing files are created from the built-in defaults the first time they're needed, or with **Move / create templates** in settings.
+
+**Where they live:**
+- *Settings → Template folder* is shared by every media type (default `Templates/Media Clipper`).
+- *Settings → Media types → (type) → Template folder* overrides it for one type. Leave it empty to use the shared folder.
+- **Changing a folder moves your templates.** This happens the next time a template is needed, or right away with **Move / create templates**. If the new folder already has a template for that type, that one is used and the old file stays where it is.
 
 The syntax follows the Obsidian Web Clipper:
 

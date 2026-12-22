@@ -52,7 +52,9 @@ export class ReviewModal extends Modal {
 	) {
 		super(plugin.app);
 		this.cover = data.cover;
-		this.genres = new Set(opts.genrePicker === "all" ? (data.allGenres as string[]) : []);
+		// prepareData already applied the picker setting: empty for "none ticked", otherwise everything.
+		// With the picker off these pass through unchanged.
+		this.genres = new Set(data.genres);
 	}
 
 	choose(): Promise<ReviewChoice | null> {

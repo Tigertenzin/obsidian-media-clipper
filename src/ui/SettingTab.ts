@@ -2,7 +2,7 @@ import { App, Notice, PluginSettingTab, Setting, TFile } from "obsidian";
 import { FolderSuggest } from "./FolderSuggest";
 import { knownStatuses } from "../status";
 import type MediaClipperPlugin from "../main";
-import { templatePath, writeDefaultTemplate } from "../creator";
+import { ensureTemplate, rememberTemplates, templatePath, templateToMove, writeDefaultTemplate } from "../creator";
 import { errMsg } from "../util";
 import { CompanyMode, CoverMode, GenrePicker } from "../settings";
 import { TitleLanguage } from "../providers/anilist";
@@ -81,17 +81,26 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 
 		const templateSetting = new Setting(containerEl).setName("Template folder");
 		const templateDesc = templateSetting.descEl;
+		const templatePathRefreshers: (() => void)[] = [];
 		const refreshTemplateStatus = () => {
+			templatePathRefreshers.forEach((f) => f());
 			templateDesc.empty();
 			templateDesc.createDiv({
-				text: "One template per media type (movie.md, tv.md, anime.md, manga.md, game.md, book.md), based on your Web Clipper templates. You don't need to make them: any that are missing are written here the first time they're needed, or press the button to create them now and edit them.",
+				text: "Used for every media type, unless a type sets its own under Media types below. Holds one file per type (movie.md, tv.md, anime.md, manga.md, game.md, book.md). Missing ones are created the first time they're needed. If you change the folder, your existing templates are moved to it at that point, or right away with the button.",
 			});
-			const missing = MEDIA_TYPES.filter((t) => !(this.app.vault.getAbstractFileByPath(templatePath(p, t)) instanceof TFile));
+			const toMove = MEDIA_TYPES.filter((t) => templateToMove(p, t));
+			const missing = MEDIA_TYPES.filter(
+				(t) => !toMove.includes(t) && !(this.app.vault.getAbstractFileByPath(templatePath(p, t)) instanceof TFile),
+			);
+			if (toMove.length) {
+				templateDesc.createDiv({ cls: "mc-template-status mc-missing", text: `Still in the previous folder: ${toMove.join(", ")}` });
+				if (!missing.length) return;
+			}
 			templateDesc.createDiv({
 				cls: missing.length ? "mc-template-status mc-missing" : "mc-template-status mc-ok",
 				text: missing.length
 					? missing.length === MEDIA_TYPES.length
-						? "No templates in this folder yet — the built-in defaults are used."
+						? "No templates yet — the built-in defaults are used."
 						: `Not created yet (built-in default used): ${missing.join(", ")}`
 					: "✓ All 6 templates found.",
 			});
@@ -100,24 +109,25 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 			.addText((t) => {
 				new FolderSuggest(this.app, t.inputEl);
 				t.setValue(s.templateFolder).onChange(async (v) => {
+					rememberTemplates(p);
 					s.templateFolder = v.trim();
 					await save();
 					refreshTemplateStatus();
 				});
 			})
 			.addButton((b) =>
-				b.setButtonText("Create missing templates").onClick(async () => {
+				b.setButtonText("Move / create templates").onClick(async () => {
 					try {
-						let n = 0;
-						for (const t of MEDIA_TYPES) if (await writeDefaultTemplate(p, t, false)) n++;
-						new Notice(n ? `Created ${n} template${n > 1 ? "s" : ""} in ${s.templateFolder}.` : "All templates already exist.");
+						const n = { exists: 0, moved: 0, created: 0 };
+						for (const t of MEDIA_TYPES) n[await ensureTemplate(p, t)]++;
+						const did = [n.moved && `moved ${n.moved}`, n.created && `created ${n.created}`].filter(Boolean).join(", ");
+						new Notice(did ? `Templates: ${did}.` : "All templates are already in place.");
 					} catch (e) {
 						new Notice(`Couldn't create templates: ${errMsg(e)}`);
 					}
 					refreshTemplateStatus();
 				}),
 			);
-		refreshTemplateStatus();
 		new Setting(containerEl).setName("Open note after creating").addToggle((t) =>
 			t.setValue(s.openAfterCreate).onChange(async (v) => {
 				s.openAfterCreate = v;
@@ -313,12 +323,26 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 						}),
 				);
 			new Setting(details)
-				.setName("Template")
-				.setDesc(templatePath(p, type))
+				.setName("Template folder")
+				.setDesc("Leave empty to use the shared template folder.")
+				.addText((t) => {
+					new FolderSuggest(this.app, t.inputEl);
+					templatePathRefreshers.push(() => t.setPlaceholder(s.templateFolder || "vault root"));
+					t.setValue(ts.templateFolder).onChange(async (v) => {
+						rememberTemplates(p);
+						ts.templateFolder = v.trim();
+						await save();
+						refreshTemplateStatus();
+					});
+				});
+			const templateFile = new Setting(details).setName("Template");
+			templatePathRefreshers.push(() => templateFile.setDesc(templatePath(p, type)));
+			templateFile
 				.addButton((b) =>
 					b.setButtonText("Open template").onClick(async () => {
 						try {
-							await writeDefaultTemplate(p, type, false);
+							await ensureTemplate(p, type);
+							refreshTemplateStatus();
 							const f = this.app.vault.getAbstractFileByPath(templatePath(p, type));
 							if (f instanceof TFile) {
 								(this.app as any).setting?.close?.();
@@ -335,11 +359,14 @@ export class MediaClipperSettingTab extends PluginSettingTab {
 						.setWarning()
 						.onClick(async () => {
 							if (!confirm(`Overwrite ${templatePath(p, type)} with the built-in default?`)) return;
-							await writeDefaultTemplate(p, type, true);
+							await writeDefaultTemplate(p, type);
+							refreshTemplateStatus();
 							new Notice(`Reset ${templatePath(p, type)}.`);
 						}),
 				);
 		}
+
+		refreshTemplateStatus();
 
 		// ---------------- Sources
 		new Setting(containerEl).setName("Sources").setHeading();

@@ -5,15 +5,37 @@ import { DEFAULT_TEMPLATES } from "./template/defaults";
 import { render } from "./template/engine";
 import { renderNote } from "./template/note";
 import { repairTemplate } from "./template/repair";
-import { MEDIA_LABELS, MediaData, MediaType, SearchResult } from "./types";
+import { MEDIA_LABELS, MEDIA_TYPES, MediaData, MediaType, SearchResult } from "./types";
 import { errMsg, safeFileName } from "./util";
 import { processGenres } from "./genres";
 import { VaultIndex } from "./vaultIndex";
 import { knownStatuses } from "./status";
 import { ReviewModal } from "./ui/ReviewModal";
 
+/** The type's own template folder, or the shared one. */
+export function templateFolder(plugin: MediaClipperPlugin, type: MediaType): string {
+	return plugin.settings.types[type].templateFolder.trim() || plugin.settings.templateFolder.trim();
+}
+
 export function templatePath(plugin: MediaClipperPlugin, type: MediaType): string {
-	return normalizePath(`${plugin.settings.templateFolder}/${type}.md`);
+	return normalizePath(`${templateFolder(plugin, type)}/${type}.md`);
+}
+
+/** Call before changing a template folder setting: notes where the existing templates are. */
+export function rememberTemplates(plugin: MediaClipperPlugin): void {
+	for (const type of MEDIA_TYPES) {
+		const path = templatePath(plugin, type);
+		if (plugin.app.vault.getAbstractFileByPath(path) instanceof TFile) plugin.settings.previousTemplates[type] = path;
+	}
+}
+
+/** The type's template in its previous folder, if it hasn't been moved to the current one yet. */
+export function templateToMove(plugin: MediaClipperPlugin, type: MediaType): TFile | null {
+	const { vault } = plugin.app;
+	const previous = plugin.settings.previousTemplates[type];
+	if (!previous || vault.getAbstractFileByPath(templatePath(plugin, type))) return null;
+	const file = vault.getAbstractFileByPath(previous);
+	return file instanceof TFile ? file : null;
 }
 
 export async function ensureFolder(plugin: MediaClipperPlugin, folder: string): Promise<void> {
@@ -25,8 +47,9 @@ export async function ensureFolder(plugin: MediaClipperPlugin, folder: string): 
 	await plugin.app.vault.createFolder(path);
 }
 
-/** Reads the template file for a type, writing the built-in default first if it doesn't exist. */
+/** Reads the template file for a type, moving it from its previous folder or writing the default first if it's missing. */
 export async function loadTemplate(plugin: MediaClipperPlugin, type: MediaType): Promise<string> {
+	await ensureTemplate(plugin, type);
 	const path = templatePath(plugin, type);
 	const file = plugin.app.vault.getAbstractFileByPath(path);
 	if (file instanceof TFile) {
@@ -39,22 +62,36 @@ export async function loadTemplate(plugin: MediaClipperPlugin, type: MediaType):
 		}
 		return fixed.text;
 	}
-	await writeDefaultTemplate(plugin, type, false);
 	return DEFAULT_TEMPLATES[type];
 }
 
-/** Returns true if a file was written. */
-export async function writeDefaultTemplate(plugin: MediaClipperPlugin, type: MediaType, overwrite: boolean): Promise<boolean> {
+/**
+ * Makes sure the type's template is in its folder. After a folder change the existing template is
+ * moved there, so edits aren't lost; otherwise the built-in default is written.
+ */
+export async function ensureTemplate(plugin: MediaClipperPlugin, type: MediaType): Promise<"exists" | "moved" | "created"> {
+	const path = templatePath(plugin, type);
+	if (plugin.app.vault.getAbstractFileByPath(path) instanceof TFile) return "exists";
+	const previous = templateToMove(plugin, type);
+	if (!previous) {
+		await writeDefaultTemplate(plugin, type);
+		return "created";
+	}
+	await ensureFolder(plugin, templateFolder(plugin, type));
+	await plugin.app.fileManager.renameFile(previous, path);
+	return "moved";
+}
+
+/** Writes the built-in default, replacing the template if there is one. */
+export async function writeDefaultTemplate(plugin: MediaClipperPlugin, type: MediaType): Promise<void> {
 	const path = templatePath(plugin, type);
 	const file = plugin.app.vault.getAbstractFileByPath(path);
 	if (file instanceof TFile) {
-		if (!overwrite) return false;
 		await plugin.app.vault.modify(file, DEFAULT_TEMPLATES[type]);
-		return true;
+		return;
 	}
-	await ensureFolder(plugin, plugin.settings.templateFolder);
+	await ensureFolder(plugin, templateFolder(plugin, type));
 	await plugin.app.vault.create(path, DEFAULT_TEMPLATES[type]);
-	return true;
 }
 
 /** Genre clean-up (TMDB split, rename map) and the genre picker's starting point. */

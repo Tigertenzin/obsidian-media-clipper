@@ -15,6 +15,8 @@ export interface TypeSettings {
 	enabled: boolean;
 	/** Folder for new notes; empty = use the default folder. */
 	folder: string;
+	/** Folder holding this type's template; empty = use the shared template folder. */
+	templateFolder: string;
 	/** File name format, rendered with the template engine. */
 	fileName: string;
 	/** Genre picker before creating: off, on with everything ticked, on with nothing ticked. */
@@ -32,6 +34,8 @@ export interface MediaClipperSettings {
 
 	defaultFolder: string;
 	templateFolder: string;
+	/** Where each type's template was before its folder setting changed, so it can be moved along. */
+	previousTemplates: Partial<Record<MediaType, string>>;
 	openAfterCreate: boolean;
 	coverMode: CoverMode;
 	coverFolder: string;
@@ -82,17 +86,18 @@ export const DEFAULT_SETTINGS: MediaClipperSettings = {
 
 	defaultFolder: "Media",
 	templateFolder: "Templates/Media Clipper",
+	previousTemplates: {},
 	openAfterCreate: true,
 	coverMode: "link",
 	coverFolder: "Media/Covers",
 
 	types: {
-		movie: { enabled: true, folder: "", fileName: "{{title}} ({{year}})", genrePicker: "off", defaultStatus: "completed" },
-		tv: { enabled: true, folder: "", fileName: "{{title}} ({{year}})", genrePicker: "off", defaultStatus: "completed" },
-		anime: { enabled: true, folder: "", fileName: "{{title}}", genrePicker: "off", defaultStatus: "waiting" },
-		manga: { enabled: true, folder: "", fileName: "{{title}}", genrePicker: "off", defaultStatus: "waiting" },
-		game: { enabled: true, folder: "", fileName: "{{title}}", genrePicker: "off", defaultStatus: "waiting" },
-		book: { enabled: true, folder: "", fileName: "{{title}} by {{author}}", genrePicker: "none", defaultStatus: "waiting" },
+		movie: { enabled: true, folder: "", templateFolder: "", fileName: "{{title}} ({{year}})", genrePicker: "off", defaultStatus: "completed" },
+		tv: { enabled: true, folder: "", templateFolder: "", fileName: "{{title}} ({{year}})", genrePicker: "off", defaultStatus: "completed" },
+		anime: { enabled: true, folder: "", templateFolder: "", fileName: "{{title}}", genrePicker: "off", defaultStatus: "waiting" },
+		manga: { enabled: true, folder: "", templateFolder: "", fileName: "{{title}}", genrePicker: "off", defaultStatus: "waiting" },
+		game: { enabled: true, folder: "", templateFolder: "", fileName: "{{title}}", genrePicker: "off", defaultStatus: "waiting" },
+		book: { enabled: true, folder: "", templateFolder: "", fileName: "{{title}} by {{author}}", genrePicker: "none", defaultStatus: "waiting" },
 	},
 
 	tmdbLanguage: "en-US",
@@ -123,6 +128,7 @@ export const DEFAULT_SETTINGS: MediaClipperSettings = {
 
 export function mergeSettings(saved: Partial<MediaClipperSettings> | null): MediaClipperSettings {
 	const s = Object.assign({}, DEFAULT_SETTINGS, saved ?? {});
+	s.previousTemplates = { ...(saved?.previousTemplates ?? {}) };
 	s.types = { ...DEFAULT_SETTINGS.types };
 	for (const t of Object.keys(DEFAULT_SETTINGS.types) as MediaType[]) {
 		s.types[t] = { ...DEFAULT_SETTINGS.types[t], ...(saved?.types?.[t] ?? {}) };

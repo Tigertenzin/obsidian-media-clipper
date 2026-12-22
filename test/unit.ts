@@ -169,6 +169,72 @@ matchTests(t);
 sectionTests(t);
 repairTests(t);
 
+// The review step must not drop genres when the genre picker is off (games always open it for covers).
+{
+	const { ReviewModal } = await import("../src/ui/ReviewModal");
+	const { prepareData } = await import("../src/creator");
+	for (const [picker, expected] of [["off", ["Racing", "Arcade"]], ["all", ["Racing", "Arcade"]], ["none", []]] as const) {
+		const settings = mergeSettings(null);
+		settings.types.game.genrePicker = picker;
+		const plugin = { settings, app: {} } as any;
+		const data = prepareData(plugin, { mediaType: "game", provider: "igdb", genres: ["Racing", "Arcade"], cover: "" } as any);
+		const modal = new ReviewModal(plugin, data, { coverPicker: true, genrePicker: picker });
+		const choice = modal.choose();
+		(modal as any).finish();
+		assert.deepEqual((await choice)?.genres, expected, `genre picker ${picker}`);
+	}
+	passed++;
+}
+
+// Template folders: shared, per type, and moving edited templates when the folder changes.
+{
+	const { TFile, TFolder } = await import("obsidian");
+	const { loadTemplate, rememberTemplates, templatePath } = await import("../src/creator");
+	const files = new Map<string, any>();
+	const add = (path: string, text: string) => files.set(path, Object.assign(new TFile(), { path, text }));
+	const app = {
+		vault: {
+			getAbstractFileByPath: (p: string) => files.get(p) ?? null,
+			createFolder: async (p: string) => void files.set(p, Object.assign(new TFolder(), { path: p })),
+			create: async (p: string, text: string) => void add(p, text),
+			read: async (f: any) => f.text,
+		},
+		fileManager: {
+			renameFile: async (f: any, to: string) => {
+				files.delete(f.path);
+				f.path = to;
+				files.set(to, f);
+			},
+		},
+	};
+	const settings = mergeSettings({ templateFolder: "Old", types: { game: { folder: "Games" } } } as any);
+	const plugin = { settings, app } as any;
+	assert.equal(templatePath(plugin, "game"), "Old/game.md");
+	add("Old/game.md", "my game");
+	add("Old/book.md", "my book");
+
+	rememberTemplates(plugin);
+	settings.templateFolder = "10 - t"; // half-typed: settings save on every keystroke
+	rememberTemplates(plugin);
+	settings.templateFolder = "10 - templates";
+	rememberTemplates(plugin);
+	settings.types.game.templateFolder = "Game templates";
+	assert.equal(await loadTemplate(plugin, "game"), "my game");
+	assert.equal(await loadTemplate(plugin, "book"), "my book");
+	assert.ok(files.has("Game templates/game.md") && files.has("10 - templates/book.md"));
+	assert.ok(!files.has("Old/game.md") && !files.has("Old/book.md"));
+	assert.equal(await loadTemplate(plugin, "tv"), DEFAULT_TEMPLATES.tv);
+
+	// A template already in the new folder wins and the old one stays put.
+	add("Other/book.md", "other book");
+	rememberTemplates(plugin);
+	settings.templateFolder = "Other";
+	assert.equal(await loadTemplate(plugin, "book"), "other book");
+	assert.ok(files.has("10 - templates/book.md"));
+	assert.deepEqual(mergeSettings(null).previousTemplates, {});
+	passed++;
+}
+
 // Goodreads pacer: retries after a block, then gives up on the rest.
 {
 	const { GoodreadsPacer, GoodreadsSkipped } = await import("../src/pacing");
